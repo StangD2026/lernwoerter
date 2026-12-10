@@ -10,7 +10,12 @@ try:
 except ImportError:
     HAS_GTTS = False
 
-st.set_page_config(page_title="Wörter-Schatz · 2. Klasse", page_icon="🦉", layout="centered", initial_sidebar_state="collapsed")
+st.set_page_config(
+    page_title="Wörter-Schatz · 2. Klasse",
+    page_icon="🦉",
+    layout="centered",
+    initial_sidebar_state="collapsed",
+)
 
 DATA_FILE = "lernwoerter_daten.json"
 ELTERN_PASSWORT = "Eltern2026!"
@@ -119,22 +124,75 @@ def render_sprachausgabe_widget(wort: str, satz: str):
     langsam_b64 = erzeuge_audio_b64(f"Das Wort heißt: {wort}.")
     satz_b64 = erzeuge_audio_b64(satz) if (satz and satz.strip()) else ""
     has_satz = bool(satz and satz.strip())
-    satz_btn = '<button class="kid-btn btn-s" onclick="playAudio(\'satz\', 0.95)">💬 Satz hören</button>' if has_satz else ""
+    satz_btn = '<button class="kid-btn btn-s" onclick="playAudio(\'satz\', 0.95)"><span class="ico">💬</span><span>Satz</span></button>' if has_satz else ""
 
     components.html(f"""
     <!DOCTYPE html><html><head><style>
-        body {{ margin:0; padding:4px 0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:transparent; text-align:center; }}
-        .row {{ display:flex; flex-wrap:wrap; gap:10px; justify-content:center; }}
-        .kid-btn {{ border:none; border-radius:20px; padding:14px 22px; font-size:18px; font-weight:800; cursor:pointer; color:#fff; -webkit-tap-highlight-color:transparent; }}
-        .kid-btn:active {{ transform:translateY(3px); }}
-        .btn-n {{ background:#2563EB; box-shadow:0 4px 0 #1D4ED8; }}
-        .btn-l {{ background:#0D9488; box-shadow:0 4px 0 #0F766E; }}
-        .btn-s {{ background:#F59E0B; box-shadow:0 4px 0 #D97706; color:#451A03; }}
-        #st {{ margin-top:8px; font-size:13px; font-weight:700; color:#2563EB; min-height:18px; }}
+        * {{ box-sizing: border-box; }}
+        body {{
+            margin: 0;
+            padding: 4px 2px 10px 2px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: transparent;
+            text-align: center;
+        }}
+        .row {{
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+            justify-content: center;
+            align-items: stretch;
+            width: 100%;
+        }}
+        .kid-btn {{
+            flex: 1 1 210px;
+            max-width: 310px;
+            min-height: 66px;
+            border: none;
+            border-radius: 22px;
+            padding: 16px 24px;
+            font-size: 20px;
+            font-weight: 800;
+            cursor: pointer;
+            color: #FFFFFF;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            transition: transform 0.08s ease, box-shadow 0.08s ease;
+            -webkit-tap-highlight-color: transparent;
+        }}
+        .kid-btn:active {{ transform: translateY(4px); }}
+        .ico {{ font-size: 26px; line-height: 1; }}
+        .btn-n {{
+            background: linear-gradient(180deg, #3B82F6 0%, #2563EB 100%);
+            box-shadow: 0 5px 0 #1D4ED8, 0 8px 16px rgba(37, 99, 235, 0.22);
+        }}
+        .btn-n:active {{ box-shadow: 0 1px 0 #1D4ED8; }}
+        .btn-l {{
+            background: linear-gradient(180deg, #14B8A6 0%, #0D9488 100%);
+            box-shadow: 0 5px 0 #0F766E, 0 8px 16px rgba(13, 148, 136, 0.22);
+        }}
+        .btn-l:active {{ box-shadow: 0 1px 0 #0F766E; }}
+        .btn-s {{
+            flex: 0 1 auto;
+            min-width: 140px;
+            background: linear-gradient(180deg, #FBBF24 0%, #F59E0B 100%);
+            box-shadow: 0 5px 0 #D97706, 0 8px 16px rgba(245, 158, 11, 0.22);
+            color: #451A03;
+        }}
+        .btn-s:active {{ box-shadow: 0 1px 0 #D97706; }}
+        #st {{
+            margin-top: 8px;
+            font-size: 14px;
+            font-weight: 700;
+            color: #2563EB;
+            min-height: 20px;
+        }}
     </style></head><body>
         <div class="row">
-            <button class="kid-btn btn-n" onclick="playAudio('wort', 0.96)">🔊 Wort anhören</button>
-            <button class="kid-btn btn-l" onclick="playAudio('langsam', 0.78)">🐢 Langsam &amp; deutlich</button>
+            <button class="kid-btn btn-n" onclick="playAudio('wort', 0.96)"><span class="ico">🔊</span><span>Wort anhören</span></button>
+            <button class="kid-btn btn-l" onclick="playAudio('langsam', 0.78)"><span class="ico">🐢</span><span>Langsam &amp; deutlich</span></button>
             {satz_btn}
         </div>
         <div id="st"></div>
@@ -168,7 +226,7 @@ def render_sprachausgabe_widget(wort: str, satz: str):
             }}
             function noAuto() {{
                 try {{
-                    window.parent.document.querySelectorAll('section[data-testid="stMain"] input[type="text"]').forEach(i => {{
+                    window.parent.document.querySelectorAll('section.stMain input[type="text"], section[data-testid="stMain"] input[type="text"]').forEach(i => {{
                         i.setAttribute("autocomplete","off"); i.setAttribute("autocorrect","off");
                         i.setAttribute("autocapitalize","none"); i.setAttribute("spellcheck","false");
                     }});
@@ -177,7 +235,7 @@ def render_sprachausgabe_widget(wort: str, satz: str):
             noAuto(); setTimeout(noAuto, 250);
         </script>
     </body></html>
-    """, height=92)
+    """, height=112)
 
 def render_feier_banner(wort: str, ist_stern: bool, kind_name: str, lob_spruch: str):
     lob_b64 = erzeuge_audio_b64(lob_spruch)
@@ -189,12 +247,36 @@ def render_feier_banner(wort: str, ist_stern: bool, kind_name: str, lob_spruch: 
     )
     components.html(f"""
     <!DOCTYPE html><html><head><style>
-        body {{ margin:0; padding:4px 0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:transparent; }}
-        .box {{ background:linear-gradient(135deg,#DCFCE7 0%,#FEF9C3 50%,#DBEAFE 100%); border:3px solid #22C55E; border-radius:22px; padding:14px 16px; text-align:center; cursor:pointer; }}
-        .ico {{ font-size:2em; letter-spacing:0.12em; }}
-        .ttl {{ font-size:1.25em; font-weight:900; color:#14532D; margin:4px 0; }}
-        .sub {{ font-size:0.96em; color:#1E293B; font-weight:700; }}
-        .pill {{ display:inline-block; margin-top:8px; background:#fff; border:1.5px solid #86EFAC; color:#15803D; font-size:0.85em; font-weight:800; padding:3px 12px; border-radius:999px; }}
+        * {{ box-sizing: border-box; }}
+        body {{
+            margin: 0;
+            padding: 4px 2px 8px 2px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: transparent;
+        }}
+        .box {{
+            background: linear-gradient(135deg, #DCFCE7 0%, #FEF9C3 50%, #DBEAFE 100%);
+            border: 2.5px solid #22C55E;
+            border-radius: 22px;
+            padding: 14px 18px;
+            text-align: center;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(34, 197, 94, 0.14);
+        }}
+        .ico {{ font-size: 1.9em; letter-spacing: 0.12em; }}
+        .ttl {{ font-size: 1.25em; font-weight: 900; color: #14532D; margin: 4px 0; }}
+        .sub {{ font-size: 0.96em; color: #1E293B; font-weight: 700; }}
+        .pill {{
+            display: inline-block;
+            margin-top: 8px;
+            background: #FFFFFF;
+            border: 1.5px solid #86EFAC;
+            color: #15803D;
+            font-size: 0.85em;
+            font-weight: 800;
+            padding: 4px 14px;
+            border-radius: 999px;
+        }}
     </style></head><body>
         <div class="box" onclick="speakLob()">
             <div class="ico">🏆 🎉 ⭐ 🥳 🌈</div>
@@ -236,37 +318,207 @@ def render_feier_banner(wort: str, ist_stern: bool, kind_name: str, lob_spruch: 
             chime(); setTimeout(speakLob, 420);
         </script>
     </body></html>
-    """, height=165)
+    """, height=185)
 
+# --- AUFGERÄUMTES IPAD-DESIGN ---
 st.markdown("""
 <style>
-    .stApp { background: linear-gradient(180deg, #EFF6FF 0%, #FFFBEB 55%, #F0FDF4 100%) !important; }
-    header[data-testid="stHeader"] { background: transparent !important; }
-    .block-container { padding-top: 1.4rem !important; max-width: 650px !important; }
-    .hero { background:#fff; border-radius:24px; padding:14px 20px; border:2px solid #DBEAFE; text-align:center; margin-bottom:12px; box-shadow:0 6px 18px rgba(30,58,138,0.07); }
-    .hero-t { font-size:2em; font-weight:900; color:#1E3A8A; }
-    .hero-s { font-size:1.05em; color:#475569; font-weight:700; }
-    .treasure { background:#fff; border:2px solid #FDE68A; border-radius:18px; padding:10px 16px; margin-bottom:14px; }
-    .t-top { display:flex; justify-content:space-between; font-weight:800; color:#78350F; margin-bottom:8px; }
-    .track { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
-    .slot { width:30px; height:30px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-weight:800; font-size:15px; }
-    .s-done { background:#FEF3C7; border:2px solid #F59E0B; }
-    .s-mid { background:#DCFCE7; border:2px solid #4ADE80; }
-    .s-todo { background:#F1F5F9; border:2px dashed #CBD5E1; color:#94A3B8; }
-    .karte { background:#fff; border:3px solid #FBBF24; border-radius:24px; padding:16px 20px; text-align:center; margin-bottom:8px; box-shadow:0 6px 18px rgba(251,191,36,0.13); }
-    .pill { display:inline-block; background:#FDE68A; color:#92400E; font-weight:800; font-size:0.9em; padding:4px 14px; border-radius:999px; margin-bottom:6px; }
+    .stApp {
+        background: linear-gradient(180deg, #F0F7FF 0%, #FFFDF5 60%, #F2FBF5 100%) !important;
+    }
+    header[data-testid="stHeader"] {
+        background: transparent !important;
+    }
+    .block-container {
+        padding-top: 1.2rem !important;
+        padding-bottom: 2rem !important;
+        max-width: 720px !important;
+    }
+
+    /* Aufgeräumter Kopfbereich ohne viele Einzelkästen */
+    .top-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        background: #FFFFFF;
+        border: 2px solid #E2E8F0;
+        border-radius: 22px;
+        padding: 12px 20px;
+        margin-bottom: 10px;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+    }
+    .brand-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+    .brand-owl {
+        font-size: 2.1em;
+        line-height: 1;
+    }
+    .brand-title {
+        font-size: 1.45em;
+        font-weight: 900;
+        color: #1E3A8A;
+        line-height: 1.1;
+    }
+    .brand-sub {
+        font-size: 0.92em;
+        color: #64748B;
+        font-weight: 600;
+    }
+    .stats-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .stat-pill {
+        background: #FEF3C7;
+        color: #92400E;
+        border: 1.5px solid #FDE68A;
+        border-radius: 999px;
+        padding: 6px 14px;
+        font-size: 0.95em;
+        font-weight: 800;
+        white-space: nowrap;
+    }
+    .stat-pill-blue {
+        background: #EFF6FF;
+        color: #1D4ED8;
+        border-color: #BFDBFE;
+    }
+
+    /* Ruhige Fortschrittsleiste */
+    .prog-wrap {
+        width: 100%;
+        height: 12px;
+        background: #E2E8F0;
+        border-radius: 999px;
+        overflow: hidden;
+        margin-bottom: 16px;
+    }
+    .prog-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #3B82F6 0%, #22C55E 100%);
+        border-radius: 999px;
+        transition: width 0.4s ease;
+    }
+
+    /* Zentrale Lernkarten-Überschrift */
+    .karte-top {
+        background: #FFFFFF;
+        border: 2.5px solid #FCD34D;
+        border-radius: 24px;
+        padding: 16px 20px;
+        text-align: center;
+        margin-bottom: 10px;
+        box-shadow: 0 6px 18px rgba(245, 158, 11, 0.09);
+    }
+    .stage-badge {
+        display: inline-block;
+        background: #FEF3C7;
+        color: #92400E;
+        font-weight: 800;
+        font-size: 0.92em;
+        padding: 4px 14px;
+        border-radius: 999px;
+        margin-bottom: 6px;
+    }
+    .stage-text {
+        font-size: 1.15em;
+        font-weight: 700;
+        color: #1E293B;
+    }
+
+    /* Großes Schreibfeld im Hauptbereich (iPad-optimiert) */
+    section.stMain div[data-testid="stTextInput"] div[data-baseweb="input"],
+    section[data-testid="stMain"] div[data-testid="stTextInput"] div[data-baseweb="input"] {
+        background-color: #FFFFFF !important;
+        border: 3px solid #3B82F6 !important;
+        border-radius: 22px !important;
+        box-shadow: 0 6px 16px rgba(59, 130, 246, 0.12) !important;
+        padding: 4px 10px !important;
+    }
+    section.stMain div[data-testid="stTextInput"] input,
     section[data-testid="stMain"] div[data-testid="stTextInput"] input {
-        font-size:28px !important; font-weight:800 !important; text-align:center !important;
-        letter-spacing:0.05em !important; padding:15px !important; border-radius:20px !important;
-        border:3px solid #3B82F6 !important; background:#fff !important;
+        font-size: 32px !important;
+        font-weight: 800 !important;
+        text-align: center !important;
+        letter-spacing: 0.05em !important;
+        color: #0F172A !important;
+        background-color: #FFFFFF !important;
+        min-height: 58px !important;
     }
-    section[data-testid="stSidebar"] div[data-testid="stTextInput"] input { font-size:15px !important; text-align:left !important; padding:8px 12px !important; }
-    section[data-testid="stMain"] button[kind="primaryFormSubmit"], section[data-testid="stMain"] button[kind="primary"] {
-        background:#16A34A !important; border:none !important; color:#fff !important; font-size:18px !important;
-        font-weight:800 !important; border-radius:18px !important; padding:0.65rem 1rem !important; box-shadow:0 4px 0 #15803D !important;
+    section.stMain div[data-testid="stTextInput"] input::placeholder,
+    section[data-testid="stMain"] div[data-testid="stTextInput"] input::placeholder {
+        color: #94A3B8 !important;
+        font-weight: 600 !important;
+        font-size: 22px !important;
     }
-    section[data-testid="stMain"] button[kind="secondaryFormSubmit"], section[data-testid="stMain"] button[kind="secondary"] {
-        background:#fff !important; border:2px solid #CBD5E1 !important; border-radius:18px !important; font-size:16px !important; font-weight:800 !important;
+
+    /* Seitenleisten-Passwortfeld normal lassen */
+    section.stSidebar div[data-testid="stTextInput"] div[data-baseweb="input"],
+    section[data-testid="stSidebar"] div[data-testid="stTextInput"] div[data-baseweb="input"] {
+        border: 1px solid #CBD5E1 !important;
+        border-radius: 10px !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+    }
+    section.stSidebar div[data-testid="stTextInput"] input,
+    section[data-testid="stSidebar"] div[data-testid="stTextInput"] input {
+        font-size: 15px !important;
+        text-align: left !important;
+        padding: 8px 12px !important;
+        min-height: auto !important;
+    }
+
+    /* Kinderfreundlicher grüner "Fertig! Prüfen"-Button */
+    section.stMain button[data-testid="stBaseButton-primaryFormSubmit"],
+    section.stMain button[data-testid="stBaseButton-primary"],
+    section[data-testid="stMain"] button[data-testid="stBaseButton-primaryFormSubmit"],
+    section[data-testid="stMain"] button[data-testid="stBaseButton-primary"],
+    section.stMain button[kind="primaryFormSubmit"],
+    section.stMain button[kind="primary"] {
+        background: linear-gradient(180deg, #34D399 0%, #10B981 100%) !important;
+        border: none !important;
+        color: #FFFFFF !important;
+        min-height: 62px !important;
+        border-radius: 22px !important;
+        box-shadow: 0 5px 0 #059669, 0 8px 18px rgba(16, 185, 129, 0.28) !important;
+        transition: transform 0.08s ease, box-shadow 0.08s ease !important;
+    }
+    section.stMain button[data-testid="stBaseButton-primaryFormSubmit"] p,
+    section.stMain button[data-testid="stBaseButton-primary"] p,
+    section[data-testid="stMain"] button[data-testid="stBaseButton-primaryFormSubmit"] p,
+    section[data-testid="stMain"] button[data-testid="stBaseButton-primary"] p {
+        font-size: 21px !important;
+        font-weight: 800 !important;
+        color: #FFFFFF !important;
+    }
+    section.stMain button[data-testid="stBaseButton-primaryFormSubmit"]:active,
+    section.stMain button[data-testid="stBaseButton-primary"]:active {
+        transform: translateY(4px) !important;
+        box-shadow: 0 1px 0 #059669 !important;
+    }
+
+    /* Freundlicher "Weiter"-Button daneben */
+    section.stMain button[data-testid="stBaseButton-secondaryFormSubmit"],
+    section.stMain button[data-testid="stBaseButton-secondary"],
+    section[data-testid="stMain"] button[data-testid="stBaseButton-secondaryFormSubmit"],
+    section[data-testid="stMain"] button[data-testid="stBaseButton-secondary"] {
+        background: #FFFFFF !important;
+        border: 2px solid #CBD5E1 !important;
+        min-height: 62px !important;
+        border-radius: 22px !important;
+        box-shadow: 0 4px 0 #CBD5E1 !important;
+    }
+    section.stMain button[data-testid="stBaseButton-secondaryFormSubmit"] p,
+    section.stMain button[data-testid="stBaseButton-secondary"] p {
+        font-size: 17px !important;
+        font-weight: 800 !important;
+        color: #475569 !important;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -282,7 +534,6 @@ with st.sidebar:
 
 raw_name = str(data.get("kind_name", "Emma")).strip() or "Emma"
 kind_name = html.escape(raw_name)
-st.markdown(f'<div class="hero"><div class="hero-t">🦉 Wörter-Schatz</div><div class="hero-s">Hallo <b>{kind_name}</b>! Eule Ollie liest dir deine Wörter vor.</div></div>', unsafe_allow_html=True)
 
 if is_eltern:
     tab_ueben, tab_eltern = st.tabs(["✏️ Wörter üben", "⚙️ Wörterliste (Eltern)"])
@@ -297,12 +548,25 @@ with tab_ueben:
     gesamt = len(woerter)
     gelernt = sum(1 for w in woerter if w.get("fach", 1) >= 3)
     sterne = sum(w.get("richtig", 0) for w in woerter)
+    prozent = int((gelernt / gesamt) * 100) if gesamt > 0 else 0
 
-    slots = []
-    for i, w in enumerate(woerter, 1):
-        f = w.get("fach", 1)
-        slots.append('<span class="slot s-done">⭐</span>' if f >= 3 else ('<span class="slot s-mid">🌱</span>' if f == 2 else f'<span class="slot s-todo">{i}</span>'))
-    st.markdown(f'<div class="treasure"><div class="t-top"><span>🏆 Sternen-Schatz: <b>{gelernt} von {gesamt}</b></span><span>⭐ Sterne: <b>{sterne}</b></span></div><div class="track">{"".join(slots)}</div></div>', unsafe_allow_html=True)
+    # Kompakter, aufgeräumter Kopfbereich + Fortschrittsbalken
+    st.markdown(f"""
+        <div class="top-bar">
+            <div class="brand-left">
+                <span class="brand-owl">🦉</span>
+                <div>
+                    <div class="brand-title">Wörter-Schatz</div>
+                    <div class="brand-sub">Hallo <b>{kind_name}</b>!</div>
+                </div>
+            </div>
+            <div class="stats-right">
+                <span class="stat-pill stat-pill-blue">📚 {gelernt} / {gesamt} geschafft</span>
+                <span class="stat-pill">⭐ {sterne} Sterne</span>
+            </div>
+        </div>
+        <div class="prog-wrap"><div class="prog-fill" style="width:{prozent}%;"></div></div>
+    """, unsafe_allow_html=True)
 
     fb = st.session_state.get("letztes_feedback")
     if fb:
@@ -312,13 +576,24 @@ with tab_ueben:
             _, rw, gw, nur_gk = fb
             u_h, t_h = vergleiche_wort_html(gw, rw)
             hinweis = f"Fast geschafft, <b>{kind_name}</b>! Achte auf <b>Groß- und Kleinschreibung</b>:" if nur_gk else f"Schau genau hin, <b>{kind_name}</b> – beim nächsten Mal klappt es!"
-            st.markdown(f'<div style="background:#FFF1F2;border:2.5px solid #FDA4AF;border-radius:18px;padding:12px 16px;margin-bottom:12px;"><div style="color:#9F1239;font-weight:700;margin-bottom:6px;">🦉 {hinweis}</div><div style="font-size:1.25em;">Dein Wort: &nbsp;{u_h}</div><div style="font-size:1.25em;">Richtig: &nbsp;{t_h}</div></div>', unsafe_allow_html=True)
+            st.markdown(f"""
+                <div style="background:#FFF1F2;border:2.5px solid #FDA4AF;border-radius:20px;padding:14px 18px;margin-bottom:14px;">
+                    <div style="color:#9F1239;font-weight:700;margin-bottom:6px;">🦉 {hinweis}</div>
+                    <div style="font-size:1.3em;">Dein Wort: &nbsp;{u_h}</div>
+                    <div style="font-size:1.3em;">Richtig: &nbsp;{t_h}</div>
+                </div>
+            """, unsafe_allow_html=True)
 
     if gesamt == 0:
         st.info("Noch keine Wörter vorhanden. Bitte oben links (>) im Eltern-Bereich Wörter eintragen.")
     elif gelernt == gesamt:
         st.balloons()
-        st.markdown(f'<div class="karte"><div style="font-size:2.8em;">🏆👑🎉</div><h2 style="color:#15803d;margin:4px 0;">Schatztruhe voll, {kind_name}! Alle Wörter geschafft!</h2></div>', unsafe_allow_html=True)
+        st.markdown(f"""
+            <div class="karte-top">
+                <div style="font-size:3em;">🏆👑🎉</div>
+                <h2 style="color:#15803d;margin:6px 0;">Schatztruhe voll, {kind_name}! Alle Wörter geschafft!</h2>
+            </div>
+        """, unsafe_allow_html=True)
         if st.button("🔄 Alle Wörter nochmal üben", type="primary", use_container_width=True):
             for w in data["woerter"]:
                 w["fach"] = 1
@@ -336,15 +611,20 @@ with tab_ueben:
         ziel = st.session_state["aktuelles_wort"]
         w_obj = offene[ziel]
         ftext = "✨ Neues Wort · Stufe 1" if w_obj.get("fach", 1) == 1 else "🌱 Fast geschafft · noch 1× richtig bis zum ⭐"
-        st.markdown(f'<div class="karte"><div class="pill">{ftext}</div><div style="font-size:1.1em;font-weight:800;color:#1E293B;">Drücke auf <b>Wort anhören</b> und schreibe das Wort auf:</div></div>', unsafe_allow_html=True)
+        st.markdown(f"""
+            <div class="karte-top">
+                <div class="stage-badge">{ftext}</div>
+                <div class="stage-text">Tippe auf <b>Wort anhören</b> und schreibe das Wort auf:</div>
+            </div>
+        """, unsafe_allow_html=True)
 
         tid = st.session_state.get("eingabe_version", 0)
         render_sprachausgabe_widget(ziel, w_obj.get("satz", ""))
 
         with st.form(key=f"form_{tid}", clear_on_submit=False, border=False):
-            eingabe = st.text_input("Wort", key=f"in_{tid}", placeholder="Hier schreiben...", label_visibility="collapsed")
-            c1, c2 = st.columns([2.2, 1])
-            pruefen = c1.form_submit_button("✅ Fertig! Prüfen", type="primary", use_container_width=True)
+            eingabe = st.text_input("Wort", key=f"in_{tid}", placeholder="Hier das Wort schreiben...", label_visibility="collapsed")
+            c1, c2 = st.columns([2.3, 1])
+            pruefen = c1.form_submit_button("🌟 Fertig! Prüfen", type="primary", use_container_width=True)
             weiter = c2.form_submit_button("⏭️ Weiter", use_container_width=True)
 
         if weiter:
