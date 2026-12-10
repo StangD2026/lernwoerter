@@ -7,11 +7,12 @@ import html
 import difflib
 from datetime import datetime
 
-# --- SEITEN-KONFIGURATION ---
+# --- SEITEN-KONFIGURATION (Zentriert & Seitenleiste eingeklappt für ruhige Kinder-Ansicht) ---
 st.set_page_config(
     page_title="Wörter-Schatz · Lernwörter 2. Klasse",
     page_icon="🦉",
-    layout="wide",
+    layout="centered",
+    initial_sidebar_state="collapsed",
 )
 
 DATA_FILE = "lernwoerter_daten.json"
@@ -59,11 +60,9 @@ data = st.session_state["lern_data"]
 
 # --- HILFSFUNKTIONEN ---
 def waehle_naechstes_wort(woerter, bisheriges_wort=None):
-    # Nur Wörter aus Fach 1 und Fach 2 üben (Fach 3 = Gelernt!)
     offene = [w for w in woerter if w.get("fach", 1) < 3]
     if not offene:
         return None
-    # Fach 1 (neue/schwierige Wörter) doppelt gewichten
     pool = []
     for w in offene:
         gewicht = 2 if w.get("fach", 1) == 1 else 1
@@ -101,8 +100,8 @@ def render_sprachausgabe_widget(wort: str, satz: str, auto_play: bool, trigger_i
     if has_satz:
         satz_button_html = """
         <button class="tts-btn btn-sentence" onclick="speakText(SATZ_TEXT, 0.90)">
-            <span class="btn-icon">💬</span>
-            <span>Beispielsatz</span>
+            <span>💬</span>
+            <span>Satz</span>
         </button>
         """
 
@@ -113,7 +112,7 @@ def render_sprachausgabe_widget(wort: str, satz: str, auto_play: bool, trigger_i
     <style>
         body {{
             margin: 0;
-            padding: 4px 0;
+            padding: 2px 0;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             background: transparent;
             display: flex;
@@ -123,64 +122,60 @@ def render_sprachausgabe_widget(wort: str, satz: str, auto_play: bool, trigger_i
         .btn-row {{
             display: flex;
             flex-wrap: wrap;
-            gap: 14px;
+            gap: 10px;
             justify-content: center;
             width: 100%;
         }}
         .tts-btn {{
             border: none;
-            border-radius: 18px;
-            padding: 15px 26px;
-            font-size: 19px;
+            border-radius: 16px;
+            padding: 13px 20px;
+            font-size: 17px;
             font-weight: 700;
             cursor: pointer;
             display: inline-flex;
             align-items: center;
-            gap: 10px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.10);
-            transition: transform 0.1s ease, box-shadow 0.1s ease;
+            gap: 8px;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
+            transition: transform 0.1s ease;
             -webkit-tap-highlight-color: transparent;
         }}
         .tts-btn:active {{
             transform: scale(0.96);
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
         }}
         .btn-normal {{
-            background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+            background: #2563EB;
             color: #FFFFFF;
         }}
         .btn-slow {{
-            background: linear-gradient(135deg, #0D9488 0%, #0F766E 100%);
+            background: #0D9488;
             color: #FFFFFF;
         }}
         .btn-sentence {{
-            background: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);
+            background: #F59E0B;
             color: #FFFFFF;
         }}
-        .btn-icon {{
-            font-size: 24px;
-        }}
         .status-hint {{
-            margin-top: 8px;
-            font-size: 13px;
+            margin-top: 6px;
+            font-size: 12.5px;
             color: #64748B;
-            min-height: 18px;
+            min-height: 16px;
         }}
     </style>
     </head>
     <body>
         <div class="btn-row">
             <button class="tts-btn btn-normal" onclick="speakText(WORT_TEXT, 0.90)">
-                <span class="btn-icon">🔊</span>
-                <span>Wort vorlesen</span>
+                <span>🔊</span>
+                <span>Vorlesen</span>
             </button>
             <button class="tts-btn btn-slow" onclick="speakText(WORT_TEXT, 0.58)">
-                <span class="btn-icon">🐢</span>
-                <span>Langsam vorlesen</span>
+                <span>🐢</span>
+                <span>Langsam</span>
             </button>
             {satz_button_html}
         </div>
-        <div class="status-hint" id="tts-status">Tippe auf einen Knopf, um das Wort zu hören.</div>
+        <div class="status-hint" id="tts-status"></div>
 
         <script>
             const WORT_TEXT = {wort_js};
@@ -200,7 +195,7 @@ def render_sprachausgabe_widget(wort: str, satz: str, auto_play: bool, trigger_i
 
             function speakText(text, rate) {{
                 if (!("speechSynthesis" in window)) {{
-                    document.getElementById("tts-status").innerText = "Sprachausgabe wird von diesem Browser nicht unterstützt.";
+                    document.getElementById("tts-status").innerText = "Sprachausgabe nicht unterstützt.";
                     return;
                 }}
                 window.speechSynthesis.cancel();
@@ -216,7 +211,7 @@ def render_sprachausgabe_widget(wort: str, satz: str, auto_play: bool, trigger_i
                     document.getElementById("tts-status").innerText = "🗣️ Ich spreche...";
                 }};
                 utter.onend = () => {{
-                    document.getElementById("tts-status").innerText = "Tippe zum Wiederholen erneut auf einen Knopf.";
+                    document.getElementById("tts-status").innerText = "";
                 }};
                 window.speechSynthesis.speak(utter);
             }}
@@ -224,7 +219,7 @@ def render_sprachausgabe_widget(wort: str, satz: str, auto_play: bool, trigger_i
             // iPad-Tastatur: Autokorrektur & Wortvorschläge im Eingabefeld deaktivieren
             function disableParentAutocorrect() {{
                 try {{
-                    const inputs = window.parent.document.querySelectorAll('input[type="text"]');
+                    const inputs = window.parent.document.querySelectorAll('section[data-testid="stMain"] input[type="text"]');
                     inputs.forEach(inp => {{
                         inp.setAttribute("autocomplete", "off");
                         inp.setAttribute("autocorrect", "off");
@@ -249,62 +244,109 @@ def render_sprachausgabe_widget(wort: str, satz: str, auto_play: bool, trigger_i
     </body>
     </html>
     """
-    height = 105 if has_satz else 95
-    components.html(html_code, height=height)
+    components.html(html_code, height=78)
 
-# --- STYLING FÜR KINDGERECHTE IPAD-ANSICHT ---
+# --- STYLING FÜR AUFGERÄUMTE KARTEIKARTEN-ANSICHT ---
 st.markdown("""
     <style>
+        header[data-testid="stHeader"] {
+            background: transparent;
+        }
+        .block-container {
+            padding-top: 2rem !important;
+            padding-bottom: 2rem !important;
+            max-width: 680px !important;
+        }
         .main-banner {
             text-align: center;
-            padding: 12px 16px 6px 16px;
+            margin-bottom: 14px;
         }
         .main-title {
-            font-size: clamp(2.1em, 4.5vw, 3.1em);
+            font-size: 2.3em;
             font-weight: 800;
             color: #1E3A8A;
-            margin-bottom: 2px;
+            line-height: 1.15;
         }
         .main-sub {
-            font-size: 1.15em;
-            color: #475569;
-            margin-bottom: 8px;
+            font-size: 1.05em;
+            color: #64748B;
+            margin-top: 4px;
         }
-        .karte-box {
+        .progress-bar-wrap {
+            background: #F8FAFC;
+            border: 1px solid #E2E8F0;
+            border-radius: 14px;
+            padding: 10px 16px;
+            margin-bottom: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.95em;
+            color: #334155;
+            font-weight: 600;
+        }
+        .karte-header {
             background: linear-gradient(180deg, #FFFDF7 0%, #FEF9E7 100%);
-            border: 2.5px solid #F59E0B;
-            border-radius: 22px;
-            padding: 20px 24px 12px 24px;
+            border: 2px solid #F59E0B;
+            border-radius: 20px;
+            padding: 16px 20px 14px 20px;
             text-align: center;
-            box-shadow: 0 6px 18px rgba(245, 158, 11, 0.12);
-            margin-bottom: 14px;
+            margin-bottom: 12px;
         }
         .fach-pill {
             display: inline-block;
             background: #FEF3C7;
             color: #92400E;
             font-weight: 700;
-            font-size: 0.95em;
-            padding: 5px 14px;
+            font-size: 0.88em;
+            padding: 4px 12px;
             border-radius: 999px;
             border: 1px solid #FCD34D;
-            margin-bottom: 8px;
+            margin-bottom: 6px;
         }
-        /* Großes, gut lesbares Eingabefeld für Schulkinder auf dem iPad */
-        div[data-testid="stTextInput"] input {
-            font-size: 28px !important;
+        /* Eingabefeld NUR im Hauptbereich groß & zentriert */
+        section[data-testid="stMain"] div[data-testid="stTextInput"] input {
+            font-size: 26px !important;
             font-weight: 700 !important;
             text-align: center !important;
-            letter-spacing: 0.06em !important;
-            padding: 16px 18px !important;
+            letter-spacing: 0.05em !important;
+            padding: 14px 16px !important;
             border-radius: 16px !important;
             border: 2.5px solid #3B82F6 !important;
             background-color: #FFFFFF !important;
             color: #0F172A !important;
         }
-        div[data-testid="stTextInput"] input:focus {
+        section[data-testid="stMain"] div[data-testid="stTextInput"] input:focus {
             border-color: #1D4ED8 !important;
-            box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.20) !important;
+            box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.18) !important;
+        }
+        /* Seitenleisten-Passwortfeld kompakt halten */
+        section[data-testid="stSidebar"] div[data-testid="stTextInput"] input {
+            font-size: 15px !important;
+            text-align: left !important;
+            padding: 8px 12px !important;
+        }
+        /* Prüfen-Button freundlich grün statt rot */
+        section[data-testid="stMain"] button[kind="primaryFormSubmit"],
+        section[data-testid="stMain"] button[kind="primary"] {
+            background-color: #16A34A !important;
+            border-color: #16A34A !important;
+            color: #FFFFFF !important;
+            font-size: 17px !important;
+            font-weight: 700 !important;
+            border-radius: 14px !important;
+            padding: 0.55rem 1rem !important;
+        }
+        section[data-testid="stMain"] button[kind="primaryFormSubmit"]:hover,
+        section[data-testid="stMain"] button[kind="primary"]:hover {
+            background-color: #15803D !important;
+            border-color: #15803D !important;
+        }
+        section[data-testid="stMain"] button[kind="secondaryFormSubmit"],
+        section[data-testid="stMain"] button[kind="secondary"] {
+            border-radius: 14px !important;
+            font-size: 15px !important;
+            padding: 0.55rem 1rem !important;
         }
     </style>
 """, unsafe_allow_html=True)
@@ -315,63 +357,59 @@ with st.sidebar:
     st.caption("Lernwörter-Trainer · 2. Klasse")
     st.divider()
     st.subheader("🔒 Eltern-Bereich")
-    pw = st.text_input("Eltern-Passwort", type="password", placeholder="Passwort eingeben...")
+    pw = st.text_input("Eltern-Passwort", type="password", placeholder="Passwort eingeben")
     is_eltern = (pw == ELTERN_PASSWORT)
     if is_eltern:
         st.success("Eltern-Modus aktiv")
     else:
-        st.info("Im Kinder-Modus wird nur geübt. Für neue Wörter oben das Eltern-Passwort eingeben.")
+        st.caption("Für neue Wörter hier das Eltern-Passwort eingeben.")
 
 # --- KOPFZEILE ---
 kind_name = html.escape(str(data.get("kind_name", "Lern-Profi")))
 st.markdown(f"""
     <div class="main-banner">
         <div class="main-title">🦉 Wörter-Schatz</div>
-        <div class="main-sub">Hallo <b>{kind_name}</b>! Hör genau zu und schreibe das Wort richtig auf.</div>
+        <div class="main-sub">Hallo <b>{kind_name}</b>! Hör gut zu und schreibe das Wort auf.</div>
     </div>
 """, unsafe_allow_html=True)
 
-# --- TABS (KINDER-ÜBUNG vs. ELTERN-VERWALTUNG) ---
+# --- TABS ---
 if is_eltern:
-    tab_ueben, tab_eltern = st.tabs(["✏️ Wörter üben (Kinder-Ansicht)", "⚙️ Wörterliste & Einstellungen (Eltern)"])
+    tab_ueben, tab_eltern = st.tabs(["✏️ Wörter üben", "⚙️ Wörterliste (Eltern)"])
 else:
     tab_ueben = st.container()
     tab_eltern = None
 
 # ==============================================================================
-# 1. KINDER-ANSICHT: KARTEIKARTEN-DIKTAT
+# 1. KINDER-ANSICHT: RUHIGE KARTEIKARTE
 # ==============================================================================
 with tab_ueben:
     woerter_liste = data.get("woerter", [])
     gesamt_anzahl = len(woerter_liste)
     gelernt_anzahl = sum(1 for w in woerter_liste if w.get("fach", 1) >= 3)
-    fach2_anzahl = sum(1 for w in woerter_liste if w.get("fach", 1) == 2)
-    fach1_anzahl = sum(1 for w in woerter_liste if w.get("fach", 1) == 1)
-
-    # Fortschritt & Karteikasten-Übersicht
-    c_prog1, c_prog2, c_prog3, c_prog4 = st.columns(4)
-    c_prog1.metric("⭐ Gelernt (Fach 3)", f"{gelernt_anzahl} / {gesamt_anzahl}")
-    c_prog2.metric("🌱 Fast geschafft (Fach 2)", f"{fach2_anzahl}")
-    c_prog3.metric("📝 Noch üben (Fach 1)", f"{fach1_anzahl}")
     sterne_gesamt = sum(w.get("richtig", 0) for w in woerter_liste)
-    c_prog4.metric("🏆 Gesammelte Sterne", f"{sterne_gesamt} ⭐")
+
+    st.markdown(f"""
+        <div class="progress-bar-wrap">
+            <span>📚 Gelernt: <b>{gelernt_anzahl} von {gesamt_anzahl}</b> Wörtern</span>
+            <span>⭐ Sterne: <b>{sterne_gesamt}</b></span>
+        </div>
+    """, unsafe_allow_html=True)
 
     if gesamt_anzahl > 0:
         st.progress(gelernt_anzahl / gesamt_anzahl)
 
-    st.write("")
-
     if gesamt_anzahl == 0:
-        st.warning("Es sind noch keine Lernwörter eingetragen. Bitte im Eltern-Bereich Wörter hinzufügen.")
+        st.info("Noch keine Wörter vorhanden. Bitte oben links (>) im Eltern-Bereich Wörter eintragen.")
     elif gelernt_anzahl == gesamt_anzahl:
         st.balloons()
         st.markdown("""
-            <div class="karte-box">
-                <h2 style="color:#15803d;margin-bottom:8px;">🎉 Super gemacht! Alle Lernwörter sind im Sternen-Fach!</h2>
-                <p style="font-size:1.15em;color:#334155;">Du hast alle Wörter zweimal fehlerfrei geschrieben.</p>
+            <div class="karte-header">
+                <h2 style="color:#15803d;margin-bottom:6px;">🎉 Alle Wörter geschafft!</h2>
+                <p style="font-size:1.05em;color:#334155;margin:0;">Du hast alle Lernwörter zweimal fehlerfrei geschrieben.</p>
             </div>
         """, unsafe_allow_html=True)
-        if st.button("🔄 Alle Wörter nochmal von vorne üben", type="primary", use_container_width=True):
+        if st.button("🔄 Alle Wörter nochmal üben", type="primary", use_container_width=True):
             for w in data["woerter"]:
                 w["fach"] = 1
             speichere_daten(data)
@@ -380,7 +418,6 @@ with tab_ueben:
             st.session_state["eingabe_version"] = st.session_state.get("eingabe_version", 0) + 1
             st.rerun()
     else:
-        # Aktuelles Wort initialisieren oder validieren
         offene_woerter = {w["wort"]: w for w in woerter_liste if w.get("fach", 1) < 3}
         if st.session_state.get("aktuelles_wort") not in offene_woerter:
             st.session_state["aktuelles_wort"] = waehle_naechstes_wort(woerter_liste)
@@ -390,13 +427,13 @@ with tab_ueben:
         ziel_wort = st.session_state["aktuelles_wort"]
         wort_obj = offene_woerter[ziel_wort]
         fach_nr = wort_obj.get("fach", 1)
-        fach_text = "Fach 1 · Neues Wort" if fach_nr == 1 else "Fach 2 · Noch 1× richtig bis zum Stern ⭐"
+        fach_text = "✨ Neues Wort" if fach_nr == 1 else "🌱 Fast geschafft · noch 1× richtig"
 
         st.markdown(f"""
-            <div class="karte-box">
+            <div class="karte-header">
                 <div class="fach-pill">{fach_text}</div>
-                <div style="font-size:1.15em;color:#334155;font-weight:600;">
-                    Drücke auf <b>„Wort vorlesen“</b> und tippe das Wort unten ein:
+                <div style="font-size:1.05em;color:#334155;font-weight:600;">
+                    Tippe auf <b>Vorlesen</b> und schreibe das Wort in das Feld:
                 </div>
             </div>
         """, unsafe_allow_html=True)
@@ -405,18 +442,17 @@ with tab_ueben:
         trigger_id = st.session_state.get("eingabe_version", 0)
         render_sprachausgabe_widget(ziel_wort, wort_obj.get("satz", ""), auto_play=auto_play, trigger_id=trigger_id)
 
-        # Eingabe-Formular
         input_key = f"wort_eingabe_{trigger_id}"
-        with st.form(key=f"form_{trigger_id}", clear_on_submit=False):
+        with st.form(key=f"form_{trigger_id}", clear_on_submit=False, border=False):
             eingabe = st.text_input(
-                "Schreibe das Wort hier hinein:",
+                "Wort eintippen",
                 key=input_key,
-                placeholder="Hier das Wort eintippen...",
+                placeholder="Wort hier eintippen...",
                 label_visibility="collapsed"
             )
             b_col1, b_col2 = st.columns([2, 1])
-            pruefen = b_col1.form_submit_button("✅ Fertig! Wort prüfen", type="primary", use_container_width=True)
-            ueberspringen = b_col2.form_submit_button("⏭️ Anderes Wort", use_container_width=True)
+            pruefen = b_col1.form_submit_button("✅ Prüfen", type="primary", use_container_width=True)
+            ueberspringen = b_col2.form_submit_button("⏭️ Weiter", use_container_width=True)
 
         if ueberspringen:
             st.session_state["aktuelles_wort"] = waehle_naechstes_wort(woerter_liste, bisheriges_wort=ziel_wort)
@@ -428,7 +464,7 @@ with tab_ueben:
         if pruefen:
             bereinigt = eingabe.strip()
             if not bereinigt:
-                st.warning("Bitte tippe zuerst das Wort in das Feld ein!")
+                st.warning("Bitte tippe zuerst das Wort ein!")
             else:
                 wort_obj["versuche"] = wort_obj.get("versuche", 0) + 1
                 gross_klein = data.get("gross_klein_pruefen", True)
@@ -450,7 +486,6 @@ with tab_ueben:
                     st.session_state["eingabe_version"] = trigger_id + 1
                     st.rerun()
                 else:
-                    # Falsches Wort -> zurück in Fach 1 und hilfreiche Rückmeldung anzeigen
                     wort_obj["fach"] = 1
                     speichere_daten(data)
                     nur_gross_klein_falsch = (bereinigt.lower() == ziel_wort.lower())
@@ -459,26 +494,25 @@ with tab_ueben:
                     st.session_state["eingabe_version"] = trigger_id + 1
                     st.rerun()
 
-        # Rückmeldung vom letzten Versuch anzeigen
         fb = st.session_state.get("letztes_feedback")
         if fb:
             if fb[0] == "star":
-                st.success(f"🌟 Fantastisch! **„{fb[1]}“** war wieder richtig und ist jetzt im **Sternen-Fach**! Hier kommt das nächste Wort:")
+                st.success(f"🌟 Super! **„{fb[1]}“** ist jetzt im **Sternen-Fach**! Hier kommt das nächste Wort:")
             elif fb[0] == "ok":
-                st.success(f"👏 Richtig geschrieben: **„{fb[1]}“**! Das Wort wandert in **Fach 2**. Gleich kommt das nächste Wort:")
+                st.success(f"👏 Richtig: **„{fb[1]}“**! Noch einmal richtig bis zum Stern:")
             elif fb[0] == "wrong":
                 _, richtiges_w, getipptes_w, nur_gk = fb
                 u_html, t_html = vergleiche_wort_html(getipptes_w, richtiges_w)
                 hinweis = (
-                    "Fast richtig! Die Buchstaben stimmen, aber achte auf <b>Groß- und Kleinschreibung</b>:"
+                    "Fast! Achte auf <b>Groß- und Kleinschreibung</b>:"
                     if nur_gk else
-                    "Schau genau hin und vergleiche die Buchstaben – versuche es gleich noch einmal:"
+                    "Vergleiche die Buchstaben und versuche es gleich nochmal:"
                 )
                 st.markdown(f"""
-                    <div style="background:#FFF1F2;border:2px solid #FDA4AF;border-radius:16px;padding:16px 20px;margin-top:10px;">
-                        <div style="font-size:1.05em;color:#9F1239;margin-bottom:10px;">💡 {hinweis}</div>
-                        <div style="font-size:1.35em;margin-bottom:6px;">Deine Schreibweise: &nbsp; {u_html}</div>
-                        <div style="font-size:1.35em;">Richtige Schreibweise: &nbsp; {t_html}</div>
+                    <div style="background:#FFF1F2;border:2px solid #FDA4AF;border-radius:16px;padding:14px 18px;margin-top:8px;">
+                        <div style="font-size:1em;color:#9F1239;margin-bottom:8px;">💡 {hinweis}</div>
+                        <div style="font-size:1.25em;margin-bottom:4px;">Deine Schreibweise: &nbsp; {u_html}</div>
+                        <div style="font-size:1.25em;">Richtig: &nbsp; {t_html}</div>
                     </div>
                 """, unsafe_allow_html=True)
 
@@ -487,36 +521,33 @@ with tab_ueben:
 # ==============================================================================
 if is_eltern and tab_eltern is not None:
     with tab_eltern:
-        st.subheader("👩‍👧 Einstellungen & Lernwörter verwalten")
+        st.subheader("👩‍👧 Einstellungen & Lernwörter")
 
-        col_s1, col_s2 = st.columns(2)
-        with col_s1:
-            neuer_name = st.text_input("Name des Kindes", value=data.get("kind_name", "Lern-Profi"))
-            if neuer_name != data.get("kind_name"):
-                data["kind_name"] = neuer_name
-                speichere_daten(data)
+        neuer_name = st.text_input("Name des Kindes", value=data.get("kind_name", "Lern-Profi"))
+        if neuer_name != data.get("kind_name"):
+            data["kind_name"] = neuer_name
+            speichere_daten(data)
 
-        with col_s2:
-            gk_check = st.checkbox(
-                "Groß- und Kleinschreibung streng prüfen (empfohlen für 2. Klasse)",
-                value=bool(data.get("gross_klein_pruefen", True))
-            )
-            if gk_check != data.get("gross_klein_pruefen", True):
-                data["gross_klein_pruefen"] = gk_check
-                speichere_daten(data)
+        gk_check = st.checkbox(
+            "Groß- und Kleinschreibung streng prüfen",
+            value=bool(data.get("gross_klein_pruefen", True))
+        )
+        if gk_check != data.get("gross_klein_pruefen", True):
+            data["gross_klein_pruefen"] = gk_check
+            speichere_daten(data)
 
         st.divider()
-        st.markdown("### ➕ Neue Lernwörter hinzufügen")
-        st.caption("Tipp: Du kannst mehrere Wörter auf einmal eintragen (ein Wort pro Zeile). Optional kannst du mit `|` einen Beispielsatz anhängen, z. B.: `Hund | Der kleine Hund bellt laut.`")
+        st.markdown("#### ➕ Neue Lernwörter eintragen")
+        st.caption("Ein Wort pro Zeile. Optional mit `|` einen Beispielsatz anhängen, z. B.: `Hund | Der Hund bellt laut.`")
 
         neue_woerter_text = st.text_area(
             "Neue Wörter",
-            height=130,
+            height=120,
             placeholder="Schmetterling\nFahrrad | Ich fahre mit dem Fahrrad.\nfröhlich",
             label_visibility="collapsed"
         )
-        col_add1, col_add2 = st.columns([1, 1])
-        if col_add1.button("➕ Wörter zur Liste hinzufügen", type="primary", use_container_width=True):
+        col_add1, col_add2 = st.columns(2)
+        if col_add1.button("➕ Hinzufügen", type="primary", use_container_width=True):
             zeilen = [z.strip() for z in neue_woerter_text.splitlines() if z.strip()]
             vorhandene = {w["wort"] for w in data["woerter"]}
             hinzugefuegt = 0
@@ -537,10 +568,10 @@ if is_eltern and tab_eltern is not None:
                     vorhandene.add(w_teil)
                     hinzugefuegt += 1
             speichere_daten(data)
-            st.success(f"{hinzugefuegt} neue(s) Wort/Wörter gespeichert!")
+            st.success(f"{hinzugefuegt} Wort/Wörter gespeichert!")
             st.rerun()
 
-        if col_add2.button("🗑️ Alte Liste ersetzen (nur neue Wörter behalten)", use_container_width=True):
+        if col_add2.button("🗑️ Alte Liste ersetzen", use_container_width=True):
             zeilen = [z.strip() for z in neue_woerter_text.splitlines() if z.strip()]
             if zeilen:
                 neue_liste = []
@@ -562,30 +593,29 @@ if is_eltern and tab_eltern is not None:
                 speichere_daten(data)
                 st.session_state["aktuelles_wort"] = None
                 st.session_state["letztes_feedback"] = None
-                st.success("Wörterliste komplett erneuert!")
+                st.success("Wörterliste erneuert!")
                 st.rerun()
             else:
-                st.warning("Bitte gib zuerst oben mindestens ein Wort ein.")
+                st.warning("Bitte gib zuerst mindestens ein Wort ein.")
 
         st.divider()
-        st.markdown("### 📋 Aktuelle Wörterliste & Lernstand")
+        st.markdown("#### 📋 Aktuelle Wörterliste")
 
         if data["woerter"]:
             for idx, w in enumerate(data["woerter"]):
-                c1, c2, c3, c4, c5 = st.columns([2, 3, 1.3, 1.2, 0.7])
+                c1, c2, c3, c4 = st.columns([2.2, 3, 1.3, 0.6])
                 c1.markdown(f"**{w['wort']}**")
                 c2.caption(w.get("satz") or "—")
                 fach_label = {1: "📝 Fach 1", 2: "🌱 Fach 2", 3: "⭐ Gelernt"}.get(w.get("fach", 1), "📝 Fach 1")
-                c3.markdown(fach_label)
-                c4.caption(f"{w.get('richtig', 0)}/{w.get('versuche', 0)} richtig")
-                if c5.button("✖️", key=f"del_{idx}", help="Wort löschen"):
+                c3.caption(fach_label)
+                if c4.button("✖️", key=f"del_{idx}", help="Löschen"):
                     data["woerter"].pop(idx)
                     speichere_daten(data)
                     st.rerun()
 
             st.write("")
-            c_act1, c_act2, c_act3 = st.columns(3)
-            if c_act1.button("🔄 Lernfortschritt zurücksetzen", use_container_width=True):
+            c_act1, c_act2 = st.columns(2)
+            if c_act1.button("🔄 Fortschritt zurücksetzen", use_container_width=True):
                 for w in data["woerter"]:
                     w["fach"] = 1
                     w["richtig"] = 0
@@ -597,14 +627,14 @@ if is_eltern and tab_eltern is not None:
 
             json_backup = json.dumps(data, indent=2, ensure_ascii=False)
             c_act2.download_button(
-                "📥 Wörterliste sichern (.json)",
+                "📥 Liste sichern (.json)",
                 data=json_backup,
                 file_name=f"lernwoerter_{datetime.now().strftime('%Y-%m-%d')}.json",
                 mime="application/json",
                 use_container_width=True
             )
 
-            upload_backup = c_act3.file_uploader("📂 Liste laden (.json)", type=["json"], label_visibility="collapsed")
+            upload_backup = st.file_uploader("📂 Gesicherte Liste laden (.json)", type=["json"])
             if upload_backup is not None:
                 uid = f"{upload_backup.name}_{upload_backup.size}"
                 if st.session_state.get("last_lw_upload") != uid:
