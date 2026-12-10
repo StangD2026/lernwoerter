@@ -7,7 +7,7 @@ import html
 import difflib
 from datetime import datetime
 
-# --- SEITEN-KONFIGURATION (Zentriert & Seitenleiste eingeklappt für ruhige Kinder-Ansicht) ---
+# --- SEITEN-KONFIGURATION ---
 st.set_page_config(
     page_title="Wörter-Schatz · Lernwörter 2. Klasse",
     page_icon="🦉",
@@ -90,18 +90,17 @@ def vergleiche_wort_html(eingabe: str, ziel: str):
             target_parts.append(f"<span style='background:#fef3c7;color:#b45309;padding:1px 5px;border-radius:6px;font-weight:800;'>{t_seg}</span>")
     return "".join(user_parts), "".join(target_parts)
 
-def render_sprachausgabe_widget(wort: str, satz: str, auto_play: bool, trigger_id: int):
+def render_sprachausgabe_widget(wort: str, satz: str):
     wort_js = json.dumps(wort)
     satz_js = json.dumps(satz or "")
-    auto_js = "true" if auto_play else "false"
     has_satz = bool(satz and satz.strip())
 
     satz_button_html = ""
     if has_satz:
         satz_button_html = """
-        <button class="tts-btn btn-sentence" onclick="speakText(SATZ_TEXT, 0.90)">
+        <button class="tts-btn btn-sentence" onclick="speakClear(SATZ_TEXT, 0.88, false)">
             <span>💬</span>
-            <span>Satz</span>
+            <span>Beispielsatz</span>
         </button>
         """
 
@@ -136,7 +135,7 @@ def render_sprachausgabe_widget(wort: str, satz: str, auto_play: bool, trigger_i
             display: inline-flex;
             align-items: center;
             gap: 8px;
-            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.09);
             transition: transform 0.1s ease;
             -webkit-tap-highlight-color: transparent;
         }}
@@ -157,21 +156,22 @@ def render_sprachausgabe_widget(wort: str, satz: str, auto_play: bool, trigger_i
         }}
         .status-hint {{
             margin-top: 6px;
-            font-size: 12.5px;
+            font-size: 12px;
             color: #64748B;
             min-height: 16px;
+            text-align: center;
         }}
     </style>
     </head>
     <body>
         <div class="btn-row">
-            <button class="tts-btn btn-normal" onclick="speakText(WORT_TEXT, 0.90)">
+            <button class="tts-btn btn-normal" onclick="speakClear(WORT_TEXT, 0.85, false)">
                 <span>🔊</span>
-                <span>Vorlesen</span>
+                <span>Wort vorlesen</span>
             </button>
-            <button class="tts-btn btn-slow" onclick="speakText(WORT_TEXT, 0.58)">
+            <button class="tts-btn btn-slow" onclick="speakClear(WORT_TEXT, 0.72, true)">
                 <span>🐢</span>
-                <span>Langsam</span>
+                <span>Deutlich &amp; langsam</span>
             </button>
             {satz_button_html}
         </div>
@@ -180,39 +180,80 @@ def render_sprachausgabe_widget(wort: str, satz: str, auto_play: bool, trigger_i
         <script>
             const WORT_TEXT = {wort_js};
             const SATZ_TEXT = {satz_js};
-            const AUTO_PLAY = {auto_js};
-            const TRIGGER_ID = {trigger_id};
+            let selectedGermanVoice = null;
 
-            function getGermanVoice() {{
+            function pickBestGermanVoice() {{
+                if (!("speechSynthesis" in window)) return null;
                 const voices = window.speechSynthesis.getVoices();
                 if (!voices || voices.length === 0) return null;
-                return (
-                    voices.find(v => v.lang === "de-DE" && (v.name.includes("Anna") || v.name.includes("Helena") || v.name.includes("Siri"))) ||
-                    voices.find(v => v.lang === "de-DE") ||
-                    voices.find(v => v.lang && v.lang.toLowerCase().startsWith("de"))
+
+                const deVoices = voices.filter(v =>
+                    v.lang && (v.lang.toLowerCase().startsWith("de"))
                 );
+                if (deVoices.length === 0) return null;
+
+                // Natürliche deutsche Stimmen bevorzugen (Apple Siri/Anna/Helena, Google Deutsch, Microsoft Katja/Hedda/Stefan)
+                const preferredNames = [
+                    "anna", "helena", "petra", "markus", "viktor",
+                    "google deutsch", "katja", "hedda", "stefan", "conrad", "amala"
+                ];
+                for (const pref of preferredNames) {{
+                    const match = deVoices.find(v => v.name.toLowerCase().includes(pref));
+                    if (match) {{
+                        selectedGermanVoice = match;
+                        return match;
+                    }}
+                }}
+                const exactDe = deVoices.find(v => v.lang.toLowerCase() === "de-de") || deVoices[0];
+                selectedGermanVoice = exactDe;
+                return exactDe;
             }}
 
-            function speakText(text, rate) {{
+            function speakClear(rawText, rate, withIntro, retryCount = 0) {{
                 if (!("speechSynthesis" in window)) {{
-                    document.getElementById("tts-status").innerText = "Sprachausgabe nicht unterstützt.";
+                    document.getElementById("tts-status").innerText = "Sprachausgabe wird nicht unterstützt.";
                     return;
                 }}
+
+                const voice = selectedGermanVoice || pickBestGermanVoice();
+                if (!voice && retryCount < 6) {{
+                    setTimeout(() => speakClear(rawText, rate, withIntro, retryCount + 1), 120);
+                    return;
+                }}
+
                 window.speechSynthesis.cancel();
-                const utter = new SpeechSynthesisUtterance(text);
+
+                // Stummer Vorlauf weckt Lautsprecher auf, damit der erste Buchstabe nicht verschluckt wird
+                const warmup = new SpeechSynthesisUtterance(" ");
+                warmup.lang = "de-DE";
+                warmup.volume = 0;
+                if (voice) warmup.voice = voice;
+
+                const spokenText = withIntro
+                    ? ("Das Wort heißt: ... " + rawText + ".")
+                    : (rawText + ".");
+
+                const utter = new SpeechSynthesisUtterance(spokenText);
                 utter.lang = "de-DE";
                 utter.rate = rate;
-                utter.pitch = 1.02;
-                const voice = getGermanVoice();
+                utter.pitch = 1.0;
+                utter.volume = 1.0;
                 if (voice) {{
                     utter.voice = voice;
                 }}
+
                 utter.onstart = () => {{
-                    document.getElementById("tts-status").innerText = "🗣️ Ich spreche...";
+                    const vLabel = voice ? (" (" + voice.name + ")") : "";
+                    document.getElementById("tts-status").innerText = "🗣️ Ich spreche" + vLabel + " ...";
                 }};
                 utter.onend = () => {{
                     document.getElementById("tts-status").innerText = "";
                 }};
+                utter.onerror = () => {{
+                    document.getElementById("tts-status").innerText = "Bitte nochmal auf Vorlesen tippen.";
+                }};
+
+                window.speechSynthesis.speak(warmup);
                 window.speechSynthesis.speak(utter);
             }}
 
@@ -230,21 +271,75 @@ def render_sprachausgabe_widget(wort: str, satz: str, auto_play: bool, trigger_i
             }}
 
             if ("speechSynthesis" in window) {{
-                window.speechSynthesis.onvoiceschanged = getGermanVoice;
-                getGermanVoice();
+                window.speechSynthesis.onvoiceschanged = pickBestGermanVoice;
+                pickBestGermanVoice();
             }}
 
             disableParentAutocorrect();
             setTimeout(disableParentAutocorrect, 250);
-
-            if (AUTO_PLAY) {{
-                setTimeout(() => speakText(WORT_TEXT, 0.90), 300);
-            }}
         </script>
     </body>
     </html>
     """
-    components.html(html_code, height=78)
+    components.html(html_code, height=82)
+
+def render_feier_banner(wort: str, ist_stern: bool):
+    titel = (
+        f"🌟 WAHNSINN! „{html.escape(wort)}“ ist im Sternen-Fach!"
+        if ist_stern else
+        f"🎉 SUPER GEMACHT! „{html.escape(wort)}“ ist goldrichtig!"
+    )
+    untertitel = (
+        "Du hast dieses Wort zweimal fehlerfrei geschrieben! Hier kommt das nächste Wort:"
+        if ist_stern else
+        "Klasse! Noch einmal richtig, dann bekommst du den Stern! Weiter geht's:"
+    )
+    st.markdown(f"""
+        <style>
+            @keyframes popIn {{
+                0% {{ transform: scale(0.85); opacity: 0; }}
+                70% {{ transform: scale(1.03); opacity: 1; }}
+                100% {{ transform: scale(1.0); opacity: 1; }}
+            }}
+            @keyframes bounceStar {{
+                0%, 100% {{ transform: translateY(0) rotate(0deg); }}
+                50% {{ transform: translateY(-6px) rotate(8deg); }}
+            }}
+            .feier-box {{
+                animation: popIn 0.45s ease-out;
+                background: linear-gradient(135deg, #DCFCE7 0%, #FEF9C3 50%, #DBEAFE 100%);
+                border: 2.5px solid #22C55E;
+                border-radius: 20px;
+                padding: 16px 20px;
+                text-align: center;
+                margin: 10px 0 14px 0;
+                box-shadow: 0 8px 22px rgba(34, 197, 94, 0.18);
+            }}
+            .feier-icons {{
+                font-size: 2.1em;
+                letter-spacing: 0.15em;
+                display: inline-block;
+                animation: bounceStar 0.9s infinite ease-in-out;
+                margin-bottom: 4px;
+            }}
+            .feier-title {{
+                font-size: 1.25em;
+                font-weight: 800;
+                color: #14532D;
+                margin-bottom: 4px;
+            }}
+            .feier-sub {{
+                font-size: 0.98em;
+                color: #1E293B;
+                font-weight: 500;
+            }}
+        </style>
+        <div class="feier-box">
+            <div class="feier-icons">🏆 🎉 ⭐ 🥳 🏆</div>
+            <div class="feier-title">{titel}</div>
+            <div class="feier-sub">{untertitel}</div>
+        </div>
+    """, unsafe_allow_html=True)
 
 # --- STYLING FÜR AUFGERÄUMTE KARTEIKARTEN-ANSICHT ---
 st.markdown("""
@@ -326,7 +421,7 @@ st.markdown("""
             text-align: left !important;
             padding: 8px 12px !important;
         }
-        /* Prüfen-Button freundlich grün statt rot */
+        /* Primäre Buttons freundlich grün */
         section[data-testid="stMain"] button[kind="primaryFormSubmit"],
         section[data-testid="stMain"] button[kind="primary"] {
             background-color: #16A34A !important;
@@ -381,9 +476,13 @@ else:
     tab_eltern = None
 
 # ==============================================================================
-# 1. KINDER-ANSICHT: RUHIGE KARTEIKARTE
+# 1. KINDER-ANSICHT: RUHIGE KARTEIKARTE + FEIER-ANIMATION
 # ==============================================================================
 with tab_ueben:
+    # Feier-Animation auslösen, wenn das letzte Wort richtig war
+    if st.session_state.pop("feier_trigger", False):
+        st.balloons()
+
     woerter_liste = data.get("woerter", [])
     gesamt_anzahl = len(woerter_liste)
     gelernt_anzahl = sum(1 for w in woerter_liste if w.get("fach", 1) >= 3)
@@ -398,6 +497,29 @@ with tab_ueben:
 
     if gesamt_anzahl > 0:
         st.progress(gelernt_anzahl / gesamt_anzahl)
+
+    # Rückmeldung / Feier-Banner vom letzten Versuch direkt sichtbar anzeigen
+    fb = st.session_state.get("letztes_feedback")
+    if fb:
+        if fb[0] == "star":
+            render_feier_banner(fb[1], ist_stern=True)
+        elif fb[0] == "ok":
+            render_feier_banner(fb[1], ist_stern=False)
+        elif fb[0] == "wrong":
+            _, richtiges_w, getipptes_w, nur_gk = fb
+            u_html, t_html = vergleiche_wort_html(getipptes_w, richtiges_w)
+            hinweis = (
+                "Fast! Achte auf <b>Groß- und Kleinschreibung</b>:"
+                if nur_gk else
+                "Vergleiche die Buchstaben und versuche es gleich nochmal:"
+            )
+            st.markdown(f"""
+                <div style="background:#FFF1F2;border:2px solid #FDA4AF;border-radius:16px;padding:14px 18px;margin:8px 0 14px 0;">
+                    <div style="font-size:1em;color:#9F1239;margin-bottom:8px;">💡 {hinweis}</div>
+                    <div style="font-size:1.25em;margin-bottom:4px;">Deine Schreibweise: &nbsp; {u_html}</div>
+                    <div style="font-size:1.25em;">Richtig: &nbsp; {t_html}</div>
+                </div>
+            """, unsafe_allow_html=True)
 
     if gesamt_anzahl == 0:
         st.info("Noch keine Wörter vorhanden. Bitte oben links (>) im Eltern-Bereich Wörter eintragen.")
@@ -422,7 +544,6 @@ with tab_ueben:
         if st.session_state.get("aktuelles_wort") not in offene_woerter:
             st.session_state["aktuelles_wort"] = waehle_naechstes_wort(woerter_liste)
             st.session_state["letztes_feedback"] = None
-            st.session_state["auto_play_next"] = True
 
         ziel_wort = st.session_state["aktuelles_wort"]
         wort_obj = offene_woerter[ziel_wort]
@@ -433,14 +554,13 @@ with tab_ueben:
             <div class="karte-header">
                 <div class="fach-pill">{fach_text}</div>
                 <div style="font-size:1.05em;color:#334155;font-weight:600;">
-                    Tippe auf <b>Vorlesen</b> und schreibe das Wort in das Feld:
+                    Tippe auf <b>Wort vorlesen</b> und schreibe das Wort in das Feld:
                 </div>
             </div>
         """, unsafe_allow_html=True)
 
-        auto_play = st.session_state.pop("auto_play_next", False)
         trigger_id = st.session_state.get("eingabe_version", 0)
-        render_sprachausgabe_widget(ziel_wort, wort_obj.get("satz", ""), auto_play=auto_play, trigger_id=trigger_id)
+        render_sprachausgabe_widget(ziel_wort, wort_obj.get("satz", ""))
 
         input_key = f"wort_eingabe_{trigger_id}"
         with st.form(key=f"form_{trigger_id}", clear_on_submit=False, border=False):
@@ -457,7 +577,6 @@ with tab_ueben:
         if ueberspringen:
             st.session_state["aktuelles_wort"] = waehle_naechstes_wort(woerter_liste, bisheriges_wort=ziel_wort)
             st.session_state["letztes_feedback"] = None
-            st.session_state["auto_play_next"] = True
             st.session_state["eingabe_version"] = trigger_id + 1
             st.rerun()
 
@@ -481,8 +600,8 @@ with tab_ueben:
                     else:
                         st.session_state["letztes_feedback"] = ("ok", ziel_wort, "")
 
+                    st.session_state["feier_trigger"] = True
                     st.session_state["aktuelles_wort"] = waehle_naechstes_wort(woerter_liste, bisheriges_wort=ziel_wort)
-                    st.session_state["auto_play_next"] = True
                     st.session_state["eingabe_version"] = trigger_id + 1
                     st.rerun()
                 else:
@@ -490,34 +609,11 @@ with tab_ueben:
                     speichere_daten(data)
                     nur_gross_klein_falsch = (bereinigt.lower() == ziel_wort.lower())
                     st.session_state["letztes_feedback"] = ("wrong", ziel_wort, bereinigt, nur_gross_klein_falsch)
-                    st.session_state["auto_play_next"] = True
                     st.session_state["eingabe_version"] = trigger_id + 1
                     st.rerun()
 
-        fb = st.session_state.get("letztes_feedback")
-        if fb:
-            if fb[0] == "star":
-                st.success(f"🌟 Super! **„{fb[1]}“** ist jetzt im **Sternen-Fach**! Hier kommt das nächste Wort:")
-            elif fb[0] == "ok":
-                st.success(f"👏 Richtig: **„{fb[1]}“**! Noch einmal richtig bis zum Stern:")
-            elif fb[0] == "wrong":
-                _, richtiges_w, getipptes_w, nur_gk = fb
-                u_html, t_html = vergleiche_wort_html(getipptes_w, richtiges_w)
-                hinweis = (
-                    "Fast! Achte auf <b>Groß- und Kleinschreibung</b>:"
-                    if nur_gk else
-                    "Vergleiche die Buchstaben und versuche es gleich nochmal:"
-                )
-                st.markdown(f"""
-                    <div style="background:#FFF1F2;border:2px solid #FDA4AF;border-radius:16px;padding:14px 18px;margin-top:8px;">
-                        <div style="font-size:1em;color:#9F1239;margin-bottom:8px;">💡 {hinweis}</div>
-                        <div style="font-size:1.25em;margin-bottom:4px;">Deine Schreibweise: &nbsp; {u_html}</div>
-                        <div style="font-size:1.25em;">Richtig: &nbsp; {t_html}</div>
-                    </div>
-                """, unsafe_allow_html=True)
-
 # ==============================================================================
-# 2. ELTERN-BEREICH: WÖRTER EINPFLEGEN & LERNSTAND VERWALTEN
+# 2. ELTERN-BEREICH: OHNE STRG+ENTER DIREKT ÜBERNEHMEN
 # ==============================================================================
 if is_eltern and tab_eltern is not None:
     with tab_eltern:
@@ -538,42 +634,52 @@ if is_eltern and tab_eltern is not None:
 
         st.divider()
         st.markdown("#### ➕ Neue Lernwörter eintragen")
-        st.caption("Ein Wort pro Zeile. Optional mit `|` einen Beispielsatz anhängen, z. B.: `Hund | Der Hund bellt laut.`")
+        st.caption("Ein Wort pro Zeile eintragen und direkt auf einen der beiden Knöpfe klicken (kein Strg+Enter nötig).")
 
-        neue_woerter_text = st.text_area(
-            "Neue Wörter",
-            height=120,
-            placeholder="Schmetterling\nFahrrad | Ich fahre mit dem Fahrrad.\nfröhlich",
-            label_visibility="collapsed"
-        )
-        col_add1, col_add2 = st.columns(2)
-        if col_add1.button("➕ Hinzufügen", type="primary", use_container_width=True):
-            zeilen = [z.strip() for z in neue_woerter_text.splitlines() if z.strip()]
-            vorhandene = {w["wort"] for w in data["woerter"]}
-            hinzugefuegt = 0
-            for z in zeilen:
-                if "|" in z:
-                    w_teil, s_teil = z.split("|", 1)
-                    w_teil, s_teil = w_teil.strip(), s_teil.strip()
-                else:
-                    w_teil, s_teil = z.strip(), ""
-                if w_teil and w_teil not in vorhandene:
-                    data["woerter"].append({
-                        "wort": w_teil,
-                        "satz": s_teil,
-                        "fach": 1,
-                        "richtig": 0,
-                        "versuche": 0
-                    })
-                    vorhandene.add(w_teil)
-                    hinzugefuegt += 1
-            speichere_daten(data)
-            st.success(f"{hinzugefuegt} Wort/Wörter gespeichert!")
-            st.rerun()
+        # Formular verhindert "Press Ctrl+Enter to apply" und übergibt den Text sofort beim Klick!
+        with st.form("eltern_woerter_form", clear_on_submit=True, border=False):
+            neue_woerter_text = st.text_area(
+                "Neue Wörter",
+                height=130,
+                placeholder="bringen\nwann\nbrav\nzählen\nwieder\nträumen",
+                label_visibility="collapsed"
+            )
+            col_add1, col_add2 = st.columns(2)
+            btn_add = col_add1.form_submit_button("➕ Hinzufügen", type="primary", use_container_width=True)
+            btn_replace = col_add2.form_submit_button("🗑️ Alte Liste ersetzen", use_container_width=True)
 
-        if col_add2.button("🗑️ Alte Liste ersetzen", use_container_width=True):
+        if btn_add:
             zeilen = [z.strip() for z in neue_woerter_text.splitlines() if z.strip()]
-            if zeilen:
+            if not zeilen:
+                st.warning("Bitte schreibe zuerst mindestens ein Wort in das Feld.")
+            else:
+                vorhandene = {w["wort"] for w in data["woerter"]}
+                hinzugefuegt = 0
+                for z in zeilen:
+                    if "|" in z:
+                        w_teil, s_teil = z.split("|", 1)
+                        w_teil, s_teil = w_teil.strip(), s_teil.strip()
+                    else:
+                        w_teil, s_teil = z.strip(), ""
+                    if w_teil and w_teil not in vorhandene:
+                        data["woerter"].append({
+                            "wort": w_teil,
+                            "satz": s_teil,
+                            "fach": 1,
+                            "richtig": 0,
+                            "versuche": 0
+                        })
+                        vorhandene.add(w_teil)
+                        hinzugefuegt += 1
+                speichere_daten(data)
+                st.success(f"{hinzugefuegt} Wort/Wörter hinzugefügt!")
+                st.rerun()
+
+        if btn_replace:
+            zeilen = [z.strip() for z in neue_woerter_text.splitlines() if z.strip()]
+            if not zeilen:
+                st.warning("Bitte schreibe zuerst mindestens ein Wort in das Feld.")
+            else:
                 neue_liste = []
                 for z in zeilen:
                     if "|" in z:
@@ -593,10 +699,8 @@ if is_eltern and tab_eltern is not None:
                 speichere_daten(data)
                 st.session_state["aktuelles_wort"] = None
                 st.session_state["letztes_feedback"] = None
-                st.success("Wörterliste erneuert!")
+                st.success("Alte Liste durch eure neuen Wörter ersetzt!")
                 st.rerun()
-            else:
-                st.warning("Bitte gib zuerst mindestens ein Wort ein.")
 
         st.divider()
         st.markdown("#### 📋 Aktuelle Wörterliste")
