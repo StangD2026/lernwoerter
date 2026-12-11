@@ -1,6 +1,6 @@
 import streamlit as st
 import streamlit.components.v1 as components
-import json, os, random, html, difflib, base64
+import json, os, random, html, difflib, base64, urllib.request, urllib.error
 from io import BytesIO
 from datetime import datetime
 
@@ -19,28 +19,82 @@ st.set_page_config(
 
 DATA_FILE = "lernwoerter_daten.json"
 ELTERN_PASSWORT = "Eltern2026!"
+GITHUB_REPO = "StangD2026/lernwoerter"
+DATA_BRANCH = "daten"
 
+# Keine vorinstallierten Beispielwörter mehr – Liste startet sauber leer!
 DEFAULT_STATE = {
     "kind_name": "Emma",
     "gross_klein_pruefen": True,
-    "woerter": [
-        {"wort": "Fahrrad", "satz": "Ich fahre mit meinem neuen Fahrrad zur Schule.", "fach": 1, "richtig": 0, "versuche": 0},
-        {"wort": "Freunde", "satz": "In der Pause spiele ich mit meinen Freunden.", "fach": 1, "richtig": 0, "versuche": 0},
-        {"wort": "Geburtstag", "satz": "Heute feiern wir einen tollen Geburtstag.", "fach": 1, "richtig": 0, "versuche": 0},
-        {"wort": "plötzlich", "satz": "Plötzlich fing es draußen an zu regnen.", "fach": 1, "richtig": 0, "versuche": 0},
-        {"wort": "Straße", "satz": "Vor dem Überqueren der Straße schaue ich links und rechts.", "fach": 1, "richtig": 0, "versuche": 0},
-        {"wort": "erzählen", "satz": "Oma kann spannende Geschichten erzählen.", "fach": 1, "richtig": 0, "versuche": 0},
-        {"wort": "Frühling", "satz": "Im Frühling blühen die ersten bunten Blumen.", "fach": 1, "richtig": 0, "versuche": 0},
-        {"wort": "endlich", "satz": "Am Freitag beginnen endlich die Ferien.", "fach": 1, "richtig": 0, "versuche": 0},
-    ],
+    "woerter": [],
 }
 
+def _get_gh_token() -> str:
+    try:
+        return str(st.secrets.get("GITHUB_TOKEN", "")).strip()
+    except Exception:
+        return ""
+
+def _gh_request(url: str, token: str, method: str = "GET", payload: dict = None):
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "WoerterSchatzApp",
+    }
+    data_bytes = None
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+        data_bytes = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(url, data=data_bytes, headers=headers, method=method)
+    with urllib.request.urlopen(req, timeout=8) as resp:
+        raw = resp.read().decode("utf-8")
+        return json.loads(raw) if raw else {}
+
+def _ensure_data_branch(token: str):
+    try:
+        _gh_request(f"https://api.github.com/repos/{GITHUB_REPO}/git/ref/heads/{DATA_BRANCH}", token)
+        return True
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            return False
+    except Exception:
+        return False
+    try:
+        main_ref = _gh_request(f"https://api.github.com/repos/{GITHUB_REPO}/git/ref/heads/main", token)
+        sha = main_ref["object"]["sha"]
+        _gh_request(
+            f"https://api.github.com/repos/{GITHUB_REPO}/git/refs",
+            token,
+            method="POST",
+            payload={"ref": f"refs/heads/{DATA_BRANCH}", "sha": sha},
+        )
+        return True
+    except Exception:
+        return False
+
 def lade_daten():
+    token = _get_gh_token()
+    if token:
+        try:
+            res = _gh_request(
+                f"https://api.github.com/repos/{GITHUB_REPO}/contents/{DATA_FILE}?ref={DATA_BRANCH}",
+                token,
+            )
+            content_b64 = res.get("content", "")
+            if content_b64:
+                st.session_state["gh_file_sha"] = res.get("sha")
+                geladene = json.loads(base64.b64decode(content_b64).decode("utf-8"))
+                basis = json.loads(json.dumps(DEFAULT_STATE))
+                basis.update(geladene)
+                return basis
+        except Exception:
+            pass
+
     if os.path.exists(DATA_FILE):
         try:
             with open(DATA_FILE, "r", encoding="utf-8") as f:
                 geladene = json.load(f)
-            basis = DEFAULT_STATE.copy()
+            basis = json.loads(json.dumps(DEFAULT_STATE))
             basis.update(geladene)
             return basis
         except Exception:
@@ -53,6 +107,32 @@ def speichere_daten(daten):
             json.dump(daten, f, indent=2, ensure_ascii=False)
     except Exception:
         pass
+
+    token = _get_gh_token()
+    if token and _ensure_data_branch(token):
+        try:
+            url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/{DATA_FILE}"
+            sha = st.session_state.get("gh_file_sha")
+            if not sha:
+                try:
+                    existing = _gh_request(f"{url}?ref={DATA_BRANCH}", token)
+                    sha = existing.get("sha")
+                except Exception:
+                    sha = None
+            encoded = base64.b64encode(json.dumps(daten, indent=2, ensure_ascii=False).encode("utf-8")).decode("ascii")
+            payload = {
+                "message": "Lernwoerter aktualisiert",
+                "content": encoded,
+                "branch": DATA_BRANCH,
+            }
+            if sha:
+                payload["sha"] = sha
+            resp = _gh_request(url, token, method="PUT", payload=payload)
+            new_sha = resp.get("content", {}).get("sha")
+            if new_sha:
+                st.session_state["gh_file_sha"] = new_sha
+        except Exception:
+            pass
 
 if "lern_data" not in st.session_state:
     st.session_state["lern_data"] = lade_daten()
@@ -119,7 +199,6 @@ def vergleiche_wort_html(eingabe: str, ziel: str):
             t_out.append(f"<span style='background:#fef3c7;color:#b45309;padding:2px 6px;border-radius:8px;font-weight:800;'>{t_seg}</span>")
     return "".join(u_out), "".join(t_out)
 
-# Gemeinsames JavaScript zum Entsperren von Audio auf dem iPad bei jedem Fingertipp
 IPAD_AUDIO_HELPER_JS = """
 function getParentAudio() {
     try {
@@ -683,7 +762,7 @@ with tab_ueben:
             """, unsafe_allow_html=True)
 
     if gesamt == 0:
-        st.info("Noch keine Wörter vorhanden. Bitte oben links (>) im Eltern-Bereich Wörter eintragen.")
+        st.info("Noch keine Wörter vorhanden. Bitte oben links (>) im Eltern-Bereich eure ersten Lernwörter eintragen.")
     elif gelernt == gesamt:
         st.balloons()
         st.markdown(f"""
@@ -760,8 +839,10 @@ with tab_ueben:
 if is_eltern and tab_eltern is not None:
     with tab_eltern:
         st.subheader("👩‍👧 Einstellungen & Lernwörter")
-        if not HAS_GTTS:
-            st.info("Tipp: Schreibe `gTTS` in die zweite Zeile deiner `requirements.txt` auf GitHub für beste Audio-Qualität.")
+        if _get_gh_token():
+            st.success("☁️ Dauerhafte Speicherung aktiv – deine Wörter bleiben auch nach Neustarts erhalten.")
+        else:
+            st.info("💾 Hinweis: Ohne Cloud-Token merkt sich die App die Wörter während der Sitzung. Für dauerhafte Speicherung über Tage hinweg kannst du in Streamlit unter *Settings → Secrets* einen `GITHUB_TOKEN` hinterlegen (oder unten die Liste als `.json` sichern).")
 
         neuer_name = st.text_input("Name des Kindes", value=data.get("kind_name", "Emma"))
         if neuer_name != data.get("kind_name"):
@@ -776,7 +857,7 @@ if is_eltern and tab_eltern is not None:
         st.divider()
         st.markdown("#### ➕ Neue Lernwörter eintragen (ein Wort pro Zeile)")
         with st.form("eltern_form", clear_on_submit=True, border=False):
-            neu_txt = st.text_area("Wörter", height=120, placeholder="bringen\nwann\nbrav\nzählen\nwieder\nträumen", label_visibility="collapsed")
+            neu_txt = st.text_area("Wörter", height=120, placeholder="Hier eure Lernwörter eintippen (ein Wort pro Zeile)...", label_visibility="collapsed")
             b1, b2 = st.columns(2)
             add_btn = b1.form_submit_button("➕ Hinzufügen", type="primary", use_container_width=True)
             rep_btn = b2.form_submit_button("🗑️ Alte Liste ersetzen", use_container_width=True)
@@ -806,6 +887,8 @@ if is_eltern and tab_eltern is not None:
 
         st.divider()
         st.markdown("#### 📋 Aktuelle Wörterliste")
+        if not data.get("woerter"):
+            st.caption("Aktuell sind keine Wörter eingetragen.")
         for idx, w in enumerate(data.get("woerter", [])):
             c1, c2, c3, c4 = st.columns([2.2, 3, 1.3, 0.6])
             c1.markdown(f"**{w['wort']}**")
@@ -833,7 +916,7 @@ if is_eltern and tab_eltern is not None:
             uid = f"{up.name}_{up.size}"
             if st.session_state.get("last_up") != uid:
                 try:
-                    neu = DEFAULT_STATE.copy()
+                    neu = json.loads(json.dumps(DEFAULT_STATE))
                     neu.update(json.load(up))
                     st.session_state["lern_data"] = neu
                     speichere_daten(neu)
