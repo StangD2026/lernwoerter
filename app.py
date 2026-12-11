@@ -119,6 +119,64 @@ def vergleiche_wort_html(eingabe: str, ziel: str):
             t_out.append(f"<span style='background:#fef3c7;color:#b45309;padding:2px 6px;border-radius:8px;font-weight:800;'>{t_seg}</span>")
     return "".join(u_out), "".join(t_out)
 
+# Gemeinsames JavaScript zum Entsperren von Audio auf dem iPad bei jedem Fingertipp
+IPAD_AUDIO_HELPER_JS = """
+function getParentAudio() {
+    try {
+        const w = window.parent || window;
+        if (!w.__emmaAudio) {
+            w.__emmaAudio = new Audio();
+            w.__emmaAudio.preload = "auto";
+        }
+        return w.__emmaAudio;
+    } catch (e) {
+        if (!window.__emmaAudio) window.__emmaAudio = new Audio();
+        return window.__emmaAudio;
+    }
+}
+function unlockIpadAudio() {
+    try {
+        const w = window.parent || window;
+        const player = getParentAudio();
+        if (!w.__emmaAudioUnlocked) {
+            player.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+            player.play().then(() => {
+                player.pause();
+                w.__emmaAudioUnlocked = true;
+            }).catch(() => {});
+        }
+        const Ctx = w.AudioContext || w.webkitAudioContext;
+        if (Ctx) {
+            if (!w.__emmaCtx) w.__emmaCtx = new Ctx();
+            if (w.__emmaCtx.state === "suspended") w.__emmaCtx.resume();
+        }
+        if (w.speechSynthesis && !w.__emmaTtsUnlocked) {
+            const u = new SpeechSynthesisUtterance("");
+            u.volume = 0;
+            w.speechSynthesis.speak(u);
+            w.__emmaTtsUnlocked = true;
+        }
+    } catch (e) {}
+}
+function installParentUnlockers() {
+    try {
+        const doc = window.parent.document;
+        if (!doc.__emmaUnlockBound) {
+            ["touchstart", "pointerdown", "click", "submit"].forEach(evt => {
+                doc.addEventListener(evt, unlockIpadAudio, { capture: true, passive: true });
+            });
+            doc.__emmaUnlockBound = true;
+        }
+        doc.querySelectorAll('[data-testid="stMain"] input[type="text"], .stMain input[type="text"]').forEach(i => {
+            i.setAttribute("autocomplete", "off");
+            i.setAttribute("autocorrect", "off");
+            i.setAttribute("autocapitalize", "none");
+            i.setAttribute("spellcheck", "false");
+        });
+    } catch (e) {}
+}
+"""
+
 def render_sprachausgabe_widget(wort: str, satz: str):
     wort_b64 = erzeuge_audio_b64(wort)
     langsam_b64 = erzeuge_audio_b64(f"Das Wort heißt: {wort}.")
@@ -145,25 +203,25 @@ def render_sprachausgabe_widget(wort: str, satz: str):
             width: 100%;
         }}
         .kid-btn {{
-            flex: 1 1 210px;
-            max-width: 310px;
-            min-height: 66px;
+            flex: 1 1 240px;
+            max-width: 340px;
+            min-height: 72px;
             border: none;
-            border-radius: 22px;
-            padding: 16px 24px;
-            font-size: 20px;
+            border-radius: 24px;
+            padding: 18px 26px;
+            font-size: 21px;
             font-weight: 800;
             cursor: pointer;
             color: #FFFFFF;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 10px;
+            gap: 11px;
             transition: transform 0.08s ease, box-shadow 0.08s ease;
             -webkit-tap-highlight-color: transparent;
         }}
         .kid-btn:active {{ transform: translateY(4px); }}
-        .ico {{ font-size: 26px; line-height: 1; }}
+        .ico {{ font-size: 28px; line-height: 1; }}
         .btn-n {{
             background: linear-gradient(180deg, #3B82F6 0%, #2563EB 100%);
             box-shadow: 0 5px 0 #1D4ED8, 0 8px 16px rgba(37, 99, 235, 0.22);
@@ -176,7 +234,7 @@ def render_sprachausgabe_widget(wort: str, satz: str):
         .btn-l:active {{ box-shadow: 0 1px 0 #0F766E; }}
         .btn-s {{
             flex: 0 1 auto;
-            min-width: 140px;
+            min-width: 150px;
             background: linear-gradient(180deg, #FBBF24 0%, #F59E0B 100%);
             box-shadow: 0 5px 0 #D97706, 0 8px 16px rgba(245, 158, 11, 0.22);
             color: #451A03;
@@ -196,46 +254,49 @@ def render_sprachausgabe_widget(wort: str, satz: str):
             {satz_btn}
         </div>
         <div id="st"></div>
-        <audio id="a-wort" preload="auto" src="data:audio/mp3;base64,{wort_b64}"></audio>
-        <audio id="a-langsam" preload="auto" src="data:audio/mp3;base64,{langsam_b64}"></audio>
-        <audio id="a-satz" preload="auto" src="data:audio/mp3;base64,{satz_b64}"></audio>
         <script>
-            const W={json.dumps(wort)}, S={json.dumps(satz or "")}, MP3={json.dumps(bool(wort_b64))};
-            function playAudio(t, r) {{
-                ["a-wort","a-langsam","a-satz"].forEach(id => {{ const e=document.getElementById(id); if(e){{e.pause();e.currentTime=0;}} }});
-                if("speechSynthesis" in window) window.speechSynthesis.cancel();
+            {IPAD_AUDIO_HELPER_JS}
+            const AUDIO_MAP = {{
+                wort: {json.dumps(wort_b64)},
+                langsam: {json.dumps(langsam_b64)},
+                satz: {json.dumps(satz_b64)}
+            }};
+            const W = {json.dumps(wort)}, S = {json.dumps(satz or "")};
+
+            function playAudio(type, rate) {{
+                unlockIpadAudio();
+                const w = window.parent || window;
+                if (w.speechSynthesis) w.speechSynthesis.cancel();
                 const st = document.getElementById("st");
-                if(MP3) {{
-                    const el = document.getElementById("a-"+t);
-                    if(el && el.src.length > 40) {{
-                        el.preservesPitch = true; el.playbackRate = r;
-                        el.onplay = () => st.innerText = "🦉 Hör genau zu...";
-                        el.onended = () => st.innerText = "";
-                        el.play().catch(() => fb(t, r));
-                        return;
-                    }}
+                const b64 = AUDIO_MAP[type];
+                if (b64 && b64.length > 40) {{
+                    const player = getParentAudio();
+                    player.pause();
+                    player.src = "data:audio/mp3;base64," + b64;
+                    player.preservesPitch = true;
+                    player.playbackRate = rate;
+                    player.onplay = () => {{ st.innerText = "🦉 Hör genau zu..."; }};
+                    player.onended = () => {{ st.innerText = ""; }};
+                    player.play().catch(() => fallbackSpeech(type, rate));
+                    return;
                 }}
-                fb(t, r);
+                fallbackSpeech(type, rate);
             }}
-            function fb(t, r) {{
-                if(!("speechSynthesis" in window)) return;
-                const v = window.speechSynthesis.getVoices().find(x => x.lang && x.lang.toLowerCase().startsWith("de"));
-                const u = new SpeechSynthesisUtterance(t==="satz"?S:(t==="langsam"?"Das Wort heißt: "+W:W));
-                u.lang="de-DE"; u.rate=r; if(v) u.voice=v;
-                window.speechSynthesis.speak(u);
+
+            function fallbackSpeech(type, rate) {{
+                const w = window.parent || window;
+                if (!w.speechSynthesis) return;
+                const v = w.speechSynthesis.getVoices().find(x => x.lang && x.lang.toLowerCase().startsWith("de"));
+                const u = new SpeechSynthesisUtterance(type === "satz" ? S : (type === "langsam" ? "Das Wort heißt: " + W : W));
+                u.lang = "de-DE"; u.rate = rate; if (v) u.voice = v;
+                w.speechSynthesis.speak(u);
             }}
-            function noAuto() {{
-                try {{
-                    window.parent.document.querySelectorAll('section.stMain input[type="text"], section[data-testid="stMain"] input[type="text"]').forEach(i => {{
-                        i.setAttribute("autocomplete","off"); i.setAttribute("autocorrect","off");
-                        i.setAttribute("autocapitalize","none"); i.setAttribute("spellcheck","false");
-                    }});
-                }} catch(e) {{}}
-            }}
-            noAuto(); setTimeout(noAuto, 250);
+
+            installParentUnlockers();
+            setTimeout(installParentUnlockers, 250);
         </script>
     </body></html>
-    """, height=112)
+    """, height=118)
 
 def render_feier_banner(wort: str, ist_stern: bool, kind_name: str, lob_spruch: str):
     lob_b64 = erzeuge_audio_b64(lob_spruch)
@@ -256,12 +317,13 @@ def render_feier_banner(wort: str, ist_stern: bool, kind_name: str, lob_spruch: 
         }}
         .box {{
             background: linear-gradient(135deg, #DCFCE7 0%, #FEF9C3 50%, #DBEAFE 100%);
-            border: 2.5px solid #22C55E;
+            border: 3px solid #22C55E;
             border-radius: 22px;
             padding: 14px 18px;
             text-align: center;
             cursor: pointer;
-            box-shadow: 0 4px 14px rgba(34, 197, 94, 0.14);
+            box-shadow: 0 4px 14px rgba(34, 197, 94, 0.16);
+            -webkit-tap-highlight-color: transparent;
         }}
         .ico {{ font-size: 1.9em; letter-spacing: 0.12em; }}
         .ttl {{ font-size: 1.25em; font-weight: 900; color: #14532D; margin: 4px 0; }}
@@ -284,38 +346,57 @@ def render_feier_banner(wort: str, ist_stern: bool, kind_name: str, lob_spruch: 
             <div class="sub">{sub}</div>
             <div class="pill">🔊 Lob nochmal anhören</div>
         </div>
-        <audio id="a-lob" preload="auto" src="data:audio/mp3;base64,{lob_b64}"></audio>
         <script>
-            const LOB={json.dumps(lob_spruch)}, MP3={json.dumps(bool(lob_b64))};
-            function chime() {{
+            {IPAD_AUDIO_HELPER_JS}
+            const LOB = {json.dumps(lob_spruch)};
+            const LOB_B64 = {json.dumps(lob_b64)};
+
+            function playChime() {{
                 try {{
-                    const C = window.AudioContext || window.webkitAudioContext, ctx = new C();
-                    if(ctx.state==="suspended") ctx.resume();
-                    [523.25,659.25,783.99,1046.5].forEach((f,i) => {{
-                        const o=ctx.createOscillator(), g=ctx.createGain();
-                        o.type="triangle"; o.frequency.setValueAtTime(f, ctx.currentTime+i*0.1);
-                        g.gain.setValueAtTime(0.12, ctx.currentTime+i*0.1);
-                        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime+i*0.1+0.3);
+                    const w = window.parent || window;
+                    const Ctx = w.AudioContext || w.webkitAudioContext;
+                    if (!Ctx) return;
+                    if (!w.__emmaCtx) w.__emmaCtx = new Ctx();
+                    const ctx = w.__emmaCtx;
+                    if (ctx.state === "suspended") ctx.resume();
+                    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {{
+                        const o = ctx.createOscillator(), g = ctx.createGain();
+                        o.type = "triangle";
+                        o.frequency.setValueAtTime(f, ctx.currentTime + i * 0.09);
+                        g.gain.setValueAtTime(0.09, ctx.currentTime + i * 0.09);
+                        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.09 + 0.28);
                         o.connect(g); g.connect(ctx.destination);
-                        o.start(ctx.currentTime+i*0.1); o.stop(ctx.currentTime+i*0.1+0.31);
+                        o.start(ctx.currentTime + i * 0.09);
+                        o.stop(ctx.currentTime + i * 0.09 + 0.29);
                     }});
-                }} catch(e) {{}}
+                }} catch (e) {{}}
             }}
+
+            function fallbackLob() {{
+                const w = window.parent || window;
+                if (!w.speechSynthesis) return;
+                w.speechSynthesis.cancel();
+                const v = w.speechSynthesis.getVoices().find(x => x.lang && x.lang.toLowerCase().startsWith("de"));
+                const u = new SpeechSynthesisUtterance(LOB);
+                u.lang = "de-DE"; u.rate = 0.96; if (v) u.voice = v;
+                w.speechSynthesis.speak(u);
+            }}
+
             function speakLob() {{
-                if(MP3) {{
-                    const el=document.getElementById("a-lob");
-                    if(el && el.src.length>40) {{ el.pause(); el.currentTime=0; el.play().catch(()=>fb()); return; }}
+                if (LOB_B64 && LOB_B64.length > 40) {{
+                    const player = getParentAudio();
+                    player.pause();
+                    player.src = "data:audio/mp3;base64," + LOB_B64;
+                    player.playbackRate = 1.0;
+                    player.play().catch(() => fallbackLob());
+                    return;
                 }}
-                fb();
+                fallbackLob();
             }}
-            function fb() {{
-                if(!("speechSynthesis" in window)) return;
-                window.speechSynthesis.cancel();
-                const v=window.speechSynthesis.getVoices().find(x=>x.lang && x.lang.toLowerCase().startsWith("de"));
-                const u=new SpeechSynthesisUtterance(LOB); u.lang="de-DE"; u.rate=0.96; if(v) u.voice=v;
-                window.speechSynthesis.speak(u);
-            }}
-            chime(); setTimeout(speakLob, 420);
+
+            installParentUnlockers();
+            playChime();
+            speakLob();
         </script>
     </body></html>
     """, height=185)
@@ -335,7 +416,7 @@ st.markdown("""
         max-width: 720px !important;
     }
 
-    /* Aufgeräumter Kopfbereich ohne viele Einzelkästen */
+    /* Aufgeräumter Kopfbereich */
     .top-bar {
         display: flex;
         flex-wrap: wrap;
@@ -390,7 +471,7 @@ st.markdown("""
         border-color: #BFDBFE;
     }
 
-    /* Ruhige Fortschrittsleiste */
+    /* Fortschrittsleiste */
     .prog-wrap {
         width: 100%;
         height: 12px;
@@ -432,91 +513,109 @@ st.markdown("""
         color: #1E293B;
     }
 
-    /* Großes Schreibfeld im Hauptbereich (iPad-optimiert) */
-    section.stMain div[data-testid="stTextInput"] div[data-baseweb="input"],
-    section[data-testid="stMain"] div[data-testid="stTextInput"] div[data-baseweb="input"] {
+    /* Extra großes weißes Schreibfeld auf dem iPad */
+    [data-testid="stMain"] [data-testid="stTextInput"] div[data-baseweb="input"],
+    [data-testid="stMain"] [data-testid="stTextInput"] div[data-baseweb="base-input"],
+    .stMain [data-testid="stTextInput"] div[data-baseweb="input"],
+    .stMain [data-testid="stTextInput"] div[data-baseweb="base-input"] {
         background-color: #FFFFFF !important;
-        border: 3px solid #3B82F6 !important;
-        border-radius: 22px !important;
-        box-shadow: 0 6px 16px rgba(59, 130, 246, 0.12) !important;
-        padding: 4px 10px !important;
+        min-height: 84px !important;
+        height: 84px !important;
+        border-radius: 24px !important;
     }
-    section.stMain div[data-testid="stTextInput"] input,
-    section[data-testid="stMain"] div[data-testid="stTextInput"] input {
-        font-size: 32px !important;
+    [data-testid="stMain"] [data-testid="stTextInput"] div[data-baseweb="input"],
+    .stMain [data-testid="stTextInput"] div[data-baseweb="input"] {
+        border: 3.5px solid #3B82F6 !important;
+        box-shadow: 0 8px 20px rgba(59, 130, 246, 0.14) !important;
+        padding: 4px 14px !important;
+    }
+    [data-testid="stMain"] [data-testid="stTextInput"] input,
+    .stMain [data-testid="stTextInput"] input {
+        font-size: 38px !important;
+        line-height: 1.3 !important;
         font-weight: 800 !important;
         text-align: center !important;
-        letter-spacing: 0.05em !important;
+        letter-spacing: 0.06em !important;
         color: #0F172A !important;
         background-color: #FFFFFF !important;
-        min-height: 58px !important;
+        min-height: 76px !important;
+        height: 76px !important;
     }
-    section.stMain div[data-testid="stTextInput"] input::placeholder,
-    section[data-testid="stMain"] div[data-testid="stTextInput"] input::placeholder {
+    [data-testid="stMain"] [data-testid="stTextInput"] input::placeholder,
+    .stMain [data-testid="stTextInput"] input::placeholder {
         color: #94A3B8 !important;
         font-weight: 600 !important;
-        font-size: 22px !important;
+        font-size: 24px !important;
     }
 
-    /* Seitenleisten-Passwortfeld normal lassen */
-    section.stSidebar div[data-testid="stTextInput"] div[data-baseweb="input"],
-    section[data-testid="stSidebar"] div[data-testid="stTextInput"] div[data-baseweb="input"] {
+    /* Seitenleisten-Passwortfeld kompakt belassen */
+    [data-testid="stSidebar"] [data-testid="stTextInput"] div[data-baseweb="input"],
+    [data-testid="stSidebar"] [data-testid="stTextInput"] div[data-baseweb="base-input"] {
         border: 1px solid #CBD5E1 !important;
         border-radius: 10px !important;
         box-shadow: none !important;
+        min-height: auto !important;
+        height: auto !important;
         padding: 0 !important;
     }
-    section.stSidebar div[data-testid="stTextInput"] input,
-    section[data-testid="stSidebar"] div[data-testid="stTextInput"] input {
+    [data-testid="stSidebar"] [data-testid="stTextInput"] input {
         font-size: 15px !important;
         text-align: left !important;
         padding: 8px 12px !important;
         min-height: auto !important;
+        height: auto !important;
     }
 
-    /* Kinderfreundlicher grüner "Fertig! Prüfen"-Button */
-    section.stMain button[data-testid="stBaseButton-primaryFormSubmit"],
-    section.stMain button[data-testid="stBaseButton-primary"],
-    section[data-testid="stMain"] button[data-testid="stBaseButton-primaryFormSubmit"],
-    section[data-testid="stMain"] button[data-testid="stBaseButton-primary"],
-    section.stMain button[kind="primaryFormSubmit"],
-    section.stMain button[kind="primary"] {
-        background: linear-gradient(180deg, #34D399 0%, #10B981 100%) !important;
+    /* Freundlicher, grüner "Fertig! Prüfen"-Button */
+    [data-testid="stMain"] [data-testid="stForm"] [data-testid="stHorizontalBlock"] > div:first-child button,
+    [data-testid="stMain"] button[kind="primaryFormSubmit"],
+    [data-testid="stMain"] button[kind="primary"],
+    [data-testid="stMain"] button[data-testid="stBaseButton-primaryFormSubmit"],
+    [data-testid="stMain"] button[data-testid="stBaseButton-primary"],
+    .stMain button[kind="primaryFormSubmit"],
+    .stMain button[kind="primary"] {
+        background: linear-gradient(180deg, #22C55E 0%, #16A34A 100%) !important;
+        background-color: #16A34A !important;
         border: none !important;
         color: #FFFFFF !important;
-        min-height: 62px !important;
+        min-height: 70px !important;
         border-radius: 22px !important;
-        box-shadow: 0 5px 0 #059669, 0 8px 18px rgba(16, 185, 129, 0.28) !important;
+        box-shadow: 0 5px 0 #15803D, 0 8px 18px rgba(22, 163, 74, 0.28) !important;
         transition: transform 0.08s ease, box-shadow 0.08s ease !important;
     }
-    section.stMain button[data-testid="stBaseButton-primaryFormSubmit"] p,
-    section.stMain button[data-testid="stBaseButton-primary"] p,
-    section[data-testid="stMain"] button[data-testid="stBaseButton-primaryFormSubmit"] p,
-    section[data-testid="stMain"] button[data-testid="stBaseButton-primary"] p {
-        font-size: 21px !important;
+    [data-testid="stMain"] [data-testid="stForm"] [data-testid="stHorizontalBlock"] > div:first-child button p,
+    [data-testid="stMain"] button[kind="primaryFormSubmit"] p,
+    [data-testid="stMain"] button[kind="primary"] p,
+    [data-testid="stMain"] button[data-testid="stBaseButton-primaryFormSubmit"] p,
+    [data-testid="stMain"] button[data-testid="stBaseButton-primary"] p {
+        font-size: 22px !important;
         font-weight: 800 !important;
         color: #FFFFFF !important;
     }
-    section.stMain button[data-testid="stBaseButton-primaryFormSubmit"]:active,
-    section.stMain button[data-testid="stBaseButton-primary"]:active {
+    [data-testid="stMain"] [data-testid="stForm"] [data-testid="stHorizontalBlock"] > div:first-child button:active,
+    [data-testid="stMain"] button[kind="primaryFormSubmit"]:active,
+    [data-testid="stMain"] button[kind="primary"]:active {
         transform: translateY(4px) !important;
-        box-shadow: 0 1px 0 #059669 !important;
+        box-shadow: 0 1px 0 #15803D !important;
     }
 
     /* Freundlicher "Weiter"-Button daneben */
-    section.stMain button[data-testid="stBaseButton-secondaryFormSubmit"],
-    section.stMain button[data-testid="stBaseButton-secondary"],
-    section[data-testid="stMain"] button[data-testid="stBaseButton-secondaryFormSubmit"],
-    section[data-testid="stMain"] button[data-testid="stBaseButton-secondary"] {
+    [data-testid="stMain"] [data-testid="stForm"] [data-testid="stHorizontalBlock"] > div:nth-child(2) button,
+    [data-testid="stMain"] button[kind="secondaryFormSubmit"],
+    [data-testid="stMain"] button[kind="secondary"],
+    [data-testid="stMain"] button[data-testid="stBaseButton-secondaryFormSubmit"],
+    [data-testid="stMain"] button[data-testid="stBaseButton-secondary"] {
         background: #FFFFFF !important;
-        border: 2px solid #CBD5E1 !important;
-        min-height: 62px !important;
+        background-color: #FFFFFF !important;
+        border: 2.5px solid #CBD5E1 !important;
+        min-height: 70px !important;
         border-radius: 22px !important;
         box-shadow: 0 4px 0 #CBD5E1 !important;
     }
-    section.stMain button[data-testid="stBaseButton-secondaryFormSubmit"] p,
-    section.stMain button[data-testid="stBaseButton-secondary"] p {
-        font-size: 17px !important;
+    [data-testid="stMain"] [data-testid="stForm"] [data-testid="stHorizontalBlock"] > div:nth-child(2) button p,
+    [data-testid="stMain"] button[kind="secondaryFormSubmit"] p,
+    [data-testid="stMain"] button[kind="secondary"] p {
+        font-size: 18px !important;
         font-weight: 800 !important;
         color: #475569 !important;
     }
@@ -550,7 +649,6 @@ with tab_ueben:
     sterne = sum(w.get("richtig", 0) for w in woerter)
     prozent = int((gelernt / gesamt) * 100) if gesamt > 0 else 0
 
-    # Kompakter, aufgeräumter Kopfbereich + Fortschrittsbalken
     st.markdown(f"""
         <div class="top-bar">
             <div class="brand-left">
@@ -624,7 +722,7 @@ with tab_ueben:
         with st.form(key=f"form_{tid}", clear_on_submit=False, border=False):
             eingabe = st.text_input("Wort", key=f"in_{tid}", placeholder="Hier das Wort schreiben...", label_visibility="collapsed")
             c1, c2 = st.columns([2.3, 1])
-            pruefen = c1.form_submit_button("🌟 Fertig! Prüfen", type="primary", use_container_width=True)
+            pruefen = c1.form_submit_button("✅ Fertig! Prüfen", type="primary", use_container_width=True)
             weiter = c2.form_submit_button("⏭️ Weiter", use_container_width=True)
 
         if weiter:
